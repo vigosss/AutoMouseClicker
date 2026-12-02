@@ -1,6 +1,10 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="ExecutorStepSkippedReason">已跳过本步：{0}</sys:String>
+    <sys:String x:Key="ExecutorRoundEndedReason">已结束本轮：{0}</sys:String>
+    <sys:String x:Key="MatchVerificationIncomplete">目标复核未在时限内完成。</sys:String>
+    <sys:String x:Key="MatchVerificationTemplateChanged">目标复核前，所选模板已变更。</sys:String>
     <sys:String x:Key="AppTitle">智点精灵</sys:String>
     <sys:String x:Key="CommonOk">确定</sys:String><sys:String x:Key="CommonCancel">取消</sys:String><sys:String x:Key="CommonYes">是</sys:String><sys:String x:Key="CommonNo">否</sys:String><sys:String x:Key="CommonSave">保存</sys:String><sys:String x:Key="CommonError">错误</sys:String><sys:String x:Key="CommonPrompt">提示</sys:String><sys:String x:Key="CommonConfirm">确认</sys:String><sys:String x:Key="CommonUnknownError">未知错误</sys:String>
     <sys:String x:Key="MainAutoClickTab">鼠标连点</sys:String><sys:String x:Key="MainMacroTab">鼠标宏</sys:String><sys:String x:Key="MainClickCountPrefix">已点击 </sys:String><sys:String x:Key="MainClickCountSuffix"> 次</sys:String><sys:String x:Key="MainSettingsTooltip">打开设置</sys:String><sys:String x:Key="MainSettingsButton">设置</sys:String><sys:String x:Key="EditorWindowTitle">编辑宏 - {0}</sys:String>
@@ -11,7 +15,7 @@
     <sys:String x:Key="MatchTitle">匹配结果</sys:String><sys:String x:Key="MatchSuccess">匹配成功</sys:String><sys:String x:Key="MatchBelowThreshold">最佳候选未达阈值</sys:String><sys:String x:Key="MatchPosition">位　置</sys:String><sys:String x:Key="MatchSimilarity">相似度</sys:String><sys:String x:Key="MatchRegion">区　域</sys:String><sys:String x:Key="MatchThreshold">阈　值</sys:String><sys:String x:Key="MatchScale">缩　放</sys:String><sys:String x:Key="MatchMethod">方　式</sys:String><sys:String x:Key="MatchElapsed">耗　时</sys:String><sys:String x:Key="MatchSecondBest">次佳尺度</sys:String><sys:String x:Key="MatchExit">按 ESC 退出</sys:String><sys:String x:Key="MatchExitWithInfo">{0} · 按 ESC 退出</sys:String><sys:String x:Key="MatchFoundTip">绿色框为匹配区域 · 按 ESC 退出</sys:String><sys:String x:Key="MatchCandidateTip">橙色框为最佳候选 · 按 ESC 退出</sys:String>
     <sys:String x:Key="SettingsTitle">设置</sys:String><sys:String x:Key="SettingsHeader">应用设置</sys:String><sys:String x:Key="SettingsLanguage">语言</sys:String><sys:String x:Key="SettingsLanguageHint">切换后立即预览。</sys:String><sys:String x:Key="SettingsLanguageSystem">跟随系统</sys:String><sys:String x:Key="SettingsLanguageChinese">简体中文</sys:String><sys:String x:Key="SettingsLanguageEnglish">English</sys:String><sys:String x:Key="SettingsHotkey">开始 / 停止</sys:String><sys:String x:Key="SettingsHotkeyHint">点击下方输入框，然后直接按下新的按键组合。</sys:String><sys:String x:Key="SettingsHotkeySupport">支持 F1–F12，或 Ctrl / Alt / Shift + 字母、数字。字母和数字不能单独使用，以免打字时误触。</sys:String><sys:String x:Key="SettingsResetHotkey">恢复默认 F8</sys:String>
     <sys:String x:Key="UpdateTitle">版本更新</sys:String><sys:String x:Key="UpdateFound">发现新版本</sys:String><sys:String x:Key="UpdateRequired">（需要更新后才能继续使用）</sys:String><sys:String x:Key="UpdateCurrentVersion">当前版本：</sys:String><sys:String x:Key="UpdateLatestVersion">最新版本：</sys:String><sys:String x:Key="UpdateReleaseNotes">更新说明</sys:String><sys:String x:Key="UpdateNow">立即更新</sys:String><sys:String x:Key="UpdateDownloading">下载中...</sys:String><sys:String x:Key="UpdateInstalling">正在更新...</sys:String><sys:String x:Key="UpdateInstallProgress">正在安装更新...</sys:String><sys:String x:Key="UpdateNoReleaseNotes">暂无更新说明</sys:String>
-    <sys:String x:Key="StatusReady">就绪</sys:String><sys:String x:Key="StatusNotRunning">未运行</sys:String><sys:String x:Key="StatusRunning">运行中</sys:String><sys:String x:Key="StatusAutoClicking">连点中</sys:String><sys:String x:Key="StatusStarting">正在启动</sys:String><sys:String x:Key="StatusStartFailed">启动失败</sys:String><sys:String x:Key="StatusStopped">已停止</sys:String><sys:String x:Key="StatusStopping">正在停止</sys:String><sys:String x:Key="StatusPaused">已暂停</sys:String><sys:String x:Key="StatusCompleted">已完成</sys:String><sys:String x:Key="StatusPreparingMacro">准备执行: {0}</sys:String><sys:String x:Key="StatusStartingMacro">开始执行: {0}</sys:String><sys:String x:Key="StatusStartError">启动失败: {0}</sys:String><sys:String x:Key="StatusStartCancelled">已取消启动</sys:String><sys:String x:Key="StatusSafeStopping">正在安全停止，请稍候…</sys:String><sys:String x:Key="StatusSaved">已保存</sys:String><sys:String x:Key="StatusSaveFailed">保存失败: {0}</sys:String><sys:String x:Key="StatusLoadedMacros">已加载 {0} 个宏</sys:String><sys:String x:Key="StatusLoadFailed">加载失败: {0}</sys:String><sys:String x:Key="StatusCreatedMacro">已创建: {0}</sys:String><sys:String x:Key="StatusEditingMacro">编辑: {0}</sys:String><sys:String x:Key="StatusDeletedMacro">已删除: {0}</sys:String><sys:String x:Key="StatusDeleteFailed">删除失败，宏文件未找到或无法删除: {0}</sys:String><sys:String x:Key="StatusDuplicatedMacro">已复制: {0}</sys:String><sys:String x:Key="StatusActionResult">动作 {0}: {1} - {2}</sys:String><sys:String x:Key="StatusSuccess">成功</sys:String><sys:String x:Key="StatusFailed">失败</sys:String><sys:String x:Key="StatusStoppedClicks">已停止，共点击 {0} 次</sys:String>
+    <sys:String x:Key="StatusReady">就绪</sys:String><sys:String x:Key="StatusNotRunning">未运行</sys:String><sys:String x:Key="StatusRunning">运行中</sys:String><sys:String x:Key="StatusAutoClicking">连点中</sys:String><sys:String x:Key="StatusStarting">正在启动</sys:String><sys:String x:Key="StatusStartFailed">启动失败</sys:String><sys:String x:Key="StatusStopped">已停止</sys:String><sys:String x:Key="StatusStopping">正在停止…</sys:String><sys:String x:Key="StatusPaused">已暂停</sys:String><sys:String x:Key="StatusCompleted">已完成</sys:String><sys:String x:Key="StatusPreparingMacro">准备执行: {0}</sys:String><sys:String x:Key="StatusStartingMacro">开始执行: {0}</sys:String><sys:String x:Key="StatusStartError">启动失败: {0}</sys:String><sys:String x:Key="StatusStartCancelled">已取消启动</sys:String><sys:String x:Key="StatusSafeStopping">正在安全停止，请稍候…</sys:String><sys:String x:Key="StatusSaved">已保存</sys:String><sys:String x:Key="StatusSaveFailed">保存失败: {0}</sys:String><sys:String x:Key="StatusLoadedMacros">已加载 {0} 个宏</sys:String><sys:String x:Key="StatusLoadFailed">加载失败: {0}</sys:String><sys:String x:Key="StatusCreatedMacro">已创建: {0}</sys:String><sys:String x:Key="StatusEditingMacro">编辑: {0}</sys:String><sys:String x:Key="StatusDeletedMacro">已删除: {0}</sys:String><sys:String x:Key="StatusDeleteFailed">删除失败，宏文件未找到或无法删除: {0}</sys:String><sys:String x:Key="StatusDuplicatedMacro">已复制: {0}</sys:String><sys:String x:Key="StatusActionResult">动作 {0}: {1} - {2}</sys:String><sys:String x:Key="StatusSuccess">成功</sys:String><sys:String x:Key="StatusFailed">失败</sys:String><sys:String x:Key="StatusStoppedClicks">已停止，共点击 {0} 次</sys:String>
     <sys:String x:Key="MacroSingleRun">运行 1 次</sys:String>
     <sys:String x:Key="MacroRunCount">运行 {0} 次</sys:String>
     <sys:String x:Key="MacroUnlimitedRuns">无限次</sys:String>
@@ -48,6 +52,8 @@
     <sys:String x:Key="RecordingStatusPaused">录制已暂停</sys:String>
     <sys:String x:Key="PlaybackStatusPaused">回放已暂停</sys:String>
     <sys:String x:Key="RecordingStatusStopping">正在停止…</sys:String>
+    <sys:String x:Key="HotkeyMacroStopHint">点击停止或按 {0} 停止当前宏</sys:String>
+    <sys:String x:Key="HotkeyMacroStopHintDisabled">点击停止可结束当前宏</sys:String>
     <sys:String x:Key="RecordingStatusStopped">已停止录制</sys:String>
     <sys:String x:Key="PlaybackStatusCompleted">已完成</sys:String>
     <sys:String x:Key="PlaybackStatusStopped">已停止</sys:String>
@@ -91,6 +97,9 @@
     <sys:String x:Key="EditorScrollHorizontalHint">向左、向右滚动需要目标软件支持横向滚轮。</sys:String>
     <sys:String x:Key="EditorScrollInvalidNotches">滚动刻度必须是 1 至 17895697 之间的整数。</sys:String>
     <sys:String x:Key="EditorScrollInvalidCoordinates">X、Y 坐标必须是有效整数，支持负坐标。</sys:String>
+    <sys:String x:Key="EditorClickHold">鼠标按住时长（毫秒）</sys:String>
+    <sys:String x:Key="EditorClickHoldHint">从按下到松开的时间。填 0 表示按下后立即松开。</sys:String>
+    <sys:String x:Key="EditorInvalidClickHold">鼠标按住时长必须是 0 到 60000 毫秒之间的整数。</sys:String>
     <sys:String x:Key="EditorKeyboardSettings">键盘设置</sys:String>
     <sys:String x:Key="EditorKeyboardKey">要按的键</sys:String>
     <sys:String x:Key="EditorKeyboardModifiers">同时按住（可不选）</sys:String>
@@ -123,7 +132,7 @@
     <sys:String x:Key="ImageResetCenter">恢复中心</sys:String>
     <sys:String x:Key="ImageStopTest">停止测试</sys:String>
     <sys:String x:Key="ImageTimeoutLabel">最多等待（秒）</sys:String>
-    <sys:String x:Key="ImageTimeoutHint">0 = 只查找一次；超时或目标不明确时停止宏。</sys:String>
+    <sys:String x:Key="ImageTimeoutHint">0 表示只查一次。等待结束仍未找到，按下方设置处理。搜索或复核未完成会停止宏。</sys:String>
     <sys:String x:Key="ImageAdvanced">高级设置</sys:String>
     <sys:String x:Key="ImageThresholdHint">默认 80%。相似度不是正确率；目标不明确时请先缩小范围或改善截图。</sys:String>
     <sys:String x:Key="ImageLegacyOffset">此步骤使用固定像素偏移。重新选择目标位置后，该位置会随目标缩放。</sys:String>
@@ -187,7 +196,7 @@
     <sys:String x:Key="MatchHelpScope">调整搜索范围</sys:String>
     <sys:String x:Key="MatchHelpAlternate">添加备用截图</sys:String>
     <sys:String x:Key="MatchHelpRecapture">重新截图</sys:String>
-    <sys:String x:Key="ExitCleanupFailed">回放输入清理尚未完成，应用将保持运行。请稍候再尝试退出。</sys:String>
+    <sys:String x:Key="ExitCleanupFailed">输入清理尚未完成，应用将保持运行。请稍候再尝试退出。</sys:String>
     <sys:String x:Key="EditorAddExecuteMacro">执行其他宏</sys:String>
     <sys:String x:Key="EditorAddedExecuteMacro">已添加“执行其他宏”步骤</sys:String>
     <sys:String x:Key="EditorMacroTarget">目标宏</sys:String>
@@ -215,8 +224,6 @@
     <sys:String x:Key="MacroCallCycle">宏调用形成循环：{0}。</sys:String>
     <sys:String x:Key="MacroUseTransferHint">如要运行该宏，请改用“执行其他宏”步骤。</sys:String>
     <sys:String x:Key="MacroInvalidIdentifier">宏标识为空或重复（{0}），无法确定要运行的宏。</sys:String>
-    <sys:String x:Key="ExecutorImageSkipped">未找到图片，已跳过此步。</sys:String>
-    <sys:String x:Key="ExecutorRoundEnded">未找到图片，已提前结束本轮。</sys:String>
     <sys:String x:Key="ExecutorCompletedEarly">已结束 {0} 轮，最后一轮提前结束。</sys:String>
     <sys:String x:Key="StatusMacroStepStarted">{0} · 正在执行第 {1} 步 · {2}</sys:String>
     <sys:String x:Key="EditorAddFindColor">找色</sys:String>
@@ -250,8 +257,8 @@
     <sys:String x:Key="MacroInvalidFindColor">找色设置无效，请检查六位颜色值、容差、搜索范围、等待时间和操作。</sys:String>
     <sys:String x:Key="MacroInvalidClickVariable">请选择有效的位置来源并填写位置名称。</sys:String>
     <sys:String x:Key="ExecutorColorNotFound">未找到目标颜色 {0}。</sys:String>
-    <sys:String x:Key="ExecutorColorSkipped">未找到颜色，已跳过此步。</sys:String>
-    <sys:String x:Key="ExecutorColorRoundEnded">未找到颜色，已提前结束本轮。</sys:String>
     <sys:String x:Key="ExecutorPositionSaved">已记住「{0}」的位置 ({1}, {2})。</sys:String>
     <sys:String x:Key="ExecutorPositionMissing">本轮尚未记住「{0}」的位置。</sys:String>
+    <sys:String x:Key="SettingsOpenMacroLogs">打开宏运行日志目录</sys:String>
+    <sys:String x:Key="SettingsOpenMacroLogsFailed">无法打开宏运行日志目录：{0}</sys:String>
 </ResourceDictionary>

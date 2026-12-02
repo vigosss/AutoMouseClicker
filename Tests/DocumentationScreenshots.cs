@@ -166,7 +166,7 @@ internal static partial class Program
             PixelSetDpi(root, 96);
             root.Measure(new Size(460, double.PositiveInfinity));
             PixelLayout(root, 460, (int)Math.Ceiling(root.DesiredSize.Height), 96);
-            PixelCheckWindowLabels(window, root, "Documentation settings");
+            PixelCheckSettingsContent(window, root, "Documentation settings");
             SaveDocumentationWindow(window, root, destination);
         }
         finally { window.Close(); }
@@ -208,18 +208,20 @@ internal static partial class Program
         public MacroProfile? SelectedMacro { get; set; }
         public int CurrentTabIndex { get; set; }
         public int AutoClickCount { get; set; }
-        public bool IsNotExecuting => true;
+        public bool IsMacroSessionActive { get; init; }
+        public bool IsMacroStopping { get; init; }
+        public bool IsNotExecuting => !IsMacroSessionActive;
         public bool IsNavigationEnabled => true;
         public bool CanConfigureSettings => true;
         public string ActiveHotkeyDescription => "F8";
         public string ExecutionStatus => LocalizationService.Current.GetString("StatusReady");
         public string StatusMessage => LocalizationService.Current.Format("StatusLoadedMacros", Macros.Count);
-        public string MacroHotkeyHintText => LocalizationService.Current.Format("HotkeyMacroHint", "F8");
+        public string MacroHotkeyHintText => IsMacroStopping ? LocalizationService.Current.GetString("StatusSafeStopping")
+            : LocalizationService.Current.Format(IsMacroSessionActive ? "HotkeyMacroStopHint" : "HotkeyMacroHint", "F8");
         public ICommand DuplicateMacroCommand { get; } = Enabled;
         public ICommand DeleteMacroCommand { get; } = Enabled;
-        public ICommand CreateMacroCommand { get; } = Enabled;
-        public ICommand StartMacroCommand { get; } = Enabled;
-        public ICommand StopMacroCommand { get; } = Disabled;
+        public ICommand CreateMacroCommand => IsNotExecuting ? Enabled : Disabled;
+        public ICommand MacroPrimaryActionCommand => IsMacroStopping ? Disabled : Enabled;
     }
 
     private sealed class DocumentationSample : IDisposable

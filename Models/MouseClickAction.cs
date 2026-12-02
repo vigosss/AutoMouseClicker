@@ -9,7 +9,7 @@ namespace Ming_AutoClicker.Models
     /// <summary>
     /// 鼠标点击位置动作 - 在指定坐标执行点击操作
     /// </summary>
-    public class MouseClickAction : MacroAction
+    public class MouseClickAction : ClickableMacroAction
     {
         /// <summary>
         /// 动作类型为鼠标点击位置
@@ -66,6 +66,7 @@ namespace Ming_AutoClicker.Models
                 Y = Y,
                 PositionSource = PositionSource,
                 VariableName = VariableName,
+                HoldDurationMs = HoldDurationMs,
                 Operation = Operation
             };
         }

@@ -143,13 +143,13 @@ public partial class MatchResultWindow : Window
             Visibility.Collapsed : Visibility.Visible;
 
         TxtPosition.Text = _matchResult.HasCandidate ? $"({_matchResult.ClickX}, {_matchResult.ClickY})" : "—";
-        TxtSimilarity.Text = $"{_matchResult.Similarity:F3}";
+        TxtSimilarity.Text = _matchResult.HasCandidate ? $"{_matchResult.Similarity:F3}" : "—";
         TxtRegion.Text = _matchResult.HasCandidate ? $"{_matchResult.Width} × {_matchResult.Height}" : "—";
         TxtThreshold.Text = $"{_matchResult.Threshold:F3}";
-        TxtScale.Text = $"{_matchResult.Scale:P1}";
+        TxtScale.Text = _matchResult.HasCandidate ? $"{_matchResult.Scale:P1}" : "—";
         TxtMethod.Text = _matchResult.MatchMethod;
         TxtElapsed.Text = $"{_matchResult.ElapsedMilliseconds} ms";
-        TxtSecondBest.Text = $"{_matchResult.SecondBestSimilarity:F3}";
+        TxtSecondBest.Text = _matchResult.Candidates.Count > 1 ? $"{_matchResult.SecondBestSimilarity:F3}" : "—";
         TxtTemplate.Text = Path.GetFileName(_matchResult.TemplatePath);
     }
 

@@ -6,7 +6,6 @@
              xmlns:viewModels="clr-namespace:Ming_AutoClicker.ViewModels">
     <UserControl.Resources>
         <PathGeometry x:Key="RecordGlyph" Figures="M 8,4 H 16 V 6 H 18 V 8 H 20 V 16 H 18 V 18 H 16 V 20 H 8 V 18 H 6 V 16 H 4 V 8 H 6 V 6 H 8 Z"/>
-        <RectangleGeometry x:Key="StopGlyph" Rect="4,4,16,16"/>
         <Style x:Key="RecordingNumberInput" TargetType="TextBox" BasedOn="{StaticResource CompactNumberTextBox}">
             <Style.Triggers>
                 <Trigger Property="Validation.HasError" Value="True">
@@ -56,20 +55,8 @@
             <Button Content="{DynamicResource RecordingHelp}" Style="{StaticResource SmallButton}" Command="{Binding HelpCommand}" Margin="0,0,8,0" helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.InfoBox}"/>
             <Button x:Name="ClearSelectionButton" Content="{DynamicResource RecordingCancelSelection}" Style="{StaticResource SmallButton}" Command="{Binding ClearSelectionCommand}" helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Close}"/>
         </StackPanel>
-        <ListBox x:Name="RecordingsList" Grid.Row="1" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" IsEnabled="{Binding IsIdle}" Style="{StaticResource ModernListBox}"
-                 ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-            <ListBox.Template>
-                <ControlTemplate TargetType="ListBox">
-                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                        <ScrollViewer x:Name="PART_ScrollViewer" Background="Transparent" Focusable="False" Padding="{TemplateBinding Padding}"
-                                      CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
-                                      HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                                      VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
-                            <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
-                        </ScrollViewer>
-                    </Border>
-                </ControlTemplate>
-            </ListBox.Template>
+        <ListBox x:Name="RecordingsList" Grid.Row="1" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" IsEnabled="{Binding IsIdle}" Style="{StaticResource PageListBox}"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource CardListBoxItem}"><EventSetter Event="RequestBringIntoView" Handler="OnItemRequestBringIntoView"/></Style>
             </ListBox.ItemContainerStyle>

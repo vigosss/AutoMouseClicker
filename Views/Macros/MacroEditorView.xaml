@@ -732,6 +732,13 @@
                             </StackPanel>
                             </Grid>
 
+                            <StackPanel x:Name="ClickHoldPanel" Visibility="{Binding UsesClickHold, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource EditorClickHold}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="ClickHoldBox" Text="{Binding ClickHoldText, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="{DynamicResource EditorClickHold}" ToolTip="{DynamicResource EditorClickHoldHint}"
+                                         Height="32" Style="{StaticResource ModernTextBox}"/>
+                            </StackPanel>
+
                             <!-- 所有动作共用的步骤说明 -->
                             <StackPanel x:Name="ActionNotePanel" Margin="0,16,0,0">
                                 <TextBlock Text="{DynamicResource EditorStepNote}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>

@@ -21,6 +21,7 @@ internal static partial class Program
         tests.Add(("Image executor clicks the verified anchor", () => ImageExecutorTargetsPoint("Click")));
         tests.Add(("Move to image positions the pointer at the verified anchor without clicking", () => ImageExecutorTargetsPoint("MoveTo")));
         tests.Add(("Disappearing targets and scope failures never click", ImageExecutorTargetChanged));
+        tests.Add(("An infinite macro skips changed and missing targets until explicitly stopped", ImageInfiniteLoopMisses));
         tests.Add(("Cancellation after capture prevents image clicks", ImageExecutorCancelled));
         tests.Add(("Ordinary single-search misses and waiting timeouts follow all three policies", ImageMissPolicies));
         tests.Add(("A target that appears while waiting still gets clicked", ImageAppearsWhileWaiting));
@@ -164,10 +165,23 @@ internal static partial class Program
             fixture.Frames.HideAfterFirst = true;
             fixture.Action.TimeoutMs = 5000;
             fixture.Action.NotFoundBehavior = behavior;
+            MacroExecutionEventArgs? imageStep = null;
+            fixture.Executor.ActionExecuted += (_, step) => { if (step.Action is FindImageAction) imageStep = step; };
             var result = await fixture.Run(new MacroProfile { Actions = [fixture.Action, new KeyPressAction()] });
-            Check(!result.Success);
-            Equal(MatchFailureReason.TargetChanged, result.MatchResult?.FailureReason);
-            Equal(0, fixture.Sender.Batches.Count);
+            Equal(behavior != ImageNotFoundBehavior.Stop, result.Success);
+            Equal(MatchFailureReason.TargetChanged, imageStep?.MatchResult?.FailureReason);
+            var reason = LocalizationService.Current.GetString("MatchTargetChanged");
+            var (outcome, message) = behavior switch
+            {
+                ImageNotFoundBehavior.SkipStep => (MacroStepOutcome.Skipped, LocalizationService.Current.Format("ExecutorStepSkippedReason", reason)),
+                ImageNotFoundBehavior.EndRound => (MacroStepOutcome.RoundEnded, LocalizationService.Current.Format("ExecutorRoundEndedReason", reason)),
+                _ => (MacroStepOutcome.Failed, reason)
+            };
+            Equal(outcome, imageStep!.Outcome);
+            Equal(message, imageStep.Message);
+            Equal(0, fixture.Sender.Positions.Count);
+            Equal(behavior == ImageNotFoundBehavior.SkipStep ? 1 : 0, fixture.Sender.Batches.Count);
+            Check(fixture.Sender.Batches.All(batch => batch[0].type == Win32Api.INPUT_KEYBOARD));
         }
         using (var fixture = new ImageExecutionFixture())
         {
@@ -179,6 +193,40 @@ internal static partial class Program
             Equal(0, fixture.Sender.Batches.Count);
             Equal(0, fixture.Sender.Positions.Count);
         }
+    }
+
+    private static async Task ImageInfiniteLoopMisses()
+    {
+        using var fixture = new ImageExecutionFixture();
+        fixture.Action.NotFoundBehavior = ImageNotFoundBehavior.SkipStep;
+        fixture.Frames.OnCapture = () =>
+        {
+            if (fixture.Frames.Captures == 1) fixture.Frames.ShowTarget = false;
+            if (fixture.Frames.Captures == 3) fixture.Frames.ShowTarget = true;
+        };
+        var outcomes = new List<MacroStepOutcome>();
+        fixture.Executor.ActionExecuted += (_, step) =>
+        {
+            if (step.Action is FindImageAction) outcomes.Add(step.Outcome);
+        };
+        fixture.Executor.ActionStarted += (_, _) =>
+        {
+            if (fixture.Executor.CompletedLoopCount == 3) fixture.Executor.Stop();
+        };
+
+        var stopped = await fixture.Run(new MacroProfile
+        {
+            Actions = [fixture.Action, new KeyPressAction()], LoopEnabled = true, LoopCount = 0, LoopIntervalMs = 0
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+        Equal(LocalizationService.Current.GetString("ExecutorCancelled"), stopped.Message);
+        Equal(3, fixture.Executor.CompletedLoopCount);
+        Sequence(new[] { MacroStepOutcome.Skipped, MacroStepOutcome.Skipped, MacroStepOutcome.Completed }, outcomes);
+        Equal(1, fixture.Sender.Positions.Count);
+        Sequence(new[] { Win32Api.INPUT_KEYBOARD, Win32Api.INPUT_KEYBOARD, Win32Api.INPUT_MOUSE, Win32Api.INPUT_KEYBOARD },
+            fixture.Sender.Batches.SelectMany(batch => batch)
+                .Where(input => input.type == Win32Api.INPUT_MOUSE
+                    ? input.U.mi.dwFlags == Win32Api.MOUSEEVENTF_LEFTDOWN : !IsKeyUp(input))
+                .Select(input => input.type));
     }
 
     private static async Task ImageExecutorCancelled()

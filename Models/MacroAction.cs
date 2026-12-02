@@ -47,4 +47,11 @@ namespace Ming_AutoClicker.Models
         [JsonIgnore]
         public string Description => GetDescription();
     }
+
+    public abstract class ClickableMacroAction : MacroAction
+    {
+        /// <summary>Milliseconds between button down and up. Zero sends both events together.</summary>
+        public int HoldDurationMs { get; set; }
+        internal virtual bool UsesClickHold => true;
+    }
 }

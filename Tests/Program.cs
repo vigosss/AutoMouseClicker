@@ -43,6 +43,9 @@ internal static partial class Program
         var tests = new List<(string Name, Func<Task> Run)>
         {
             ("Four wheel directions and input marker", ScrollDirections),
+            ("Held clicks separate button down and up and release on stop or failure", ClickHoldInput),
+            ("Image, color, fixed and variable clicks honor per-step holds", ClickHoldMacro),
+            ("Click hold settings survive editing, legacy JSON and cloning", ClickHoldEditor),
             ("Maximum scroll amount preserves signed wheel deltas", MaximumScrollAmount),
             ("Negative screen coordinates and cursor failure", ScrollCoordinates),
             ("Cancellation after cursor movement prevents scrolling", CancelAfterMove),
@@ -67,6 +70,8 @@ internal static partial class Program
             ("Invalid later action rejects macro before any input", ExecutorValidation)
         };
         AddMacroTransferTests(tests);
+        tests.Add(("Macro logs retain round, step, matching policy and stop reason after rotation", MacroLogRecordsRun));
+        tests.Add(("An unavailable log directory does not interrupt macro execution", MacroLogUnwritable));
         AddEditorTests(tests);
         AddInputLayoutTests(tests);
         AddRecordingPlaybackTests(tests);

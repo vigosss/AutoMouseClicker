@@ -78,6 +78,9 @@
                            Style="{StaticResource CaptionText}"
                            TextWrapping="Wrap"
                            Text="{DynamicResource SettingsHotkeySupport}"/>
+                <Button x:Name="OpenMacroLogsButton" Content="{DynamicResource SettingsOpenMacroLogs}"
+                        Style="{StaticResource BaseButton}" HorizontalAlignment="Left"
+                        Margin="0,16,0,0" Click="OnOpenMacroLogsClick"/>
             </StackPanel>
 
             <Border Grid.Row="2"

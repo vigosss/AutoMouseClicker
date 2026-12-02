@@ -13,7 +13,7 @@
 
 Ming AutoClicker is a WPF and OpenCV desktop automation tool with continuous clicking, mouse and keyboard recording/playback, editable macros, image recognition, coordinate clicks, and per-item global hotkeys.
 
-Current version: **v1.2.0** · [Download the latest release](https://github.com/vigosss/AutoMouseClicker/releases/latest)
+Current version: **v1.3.0** · [Download the latest release](https://github.com/vigosss/AutoMouseClicker/releases/latest)
 
 </div>
 
@@ -161,7 +161,11 @@ Place new views in their feature folder and reusable cross-feature windows in `S
 3. Click **Add action** above the action list, then choose Find, Find color, Wait, Click, Scroll, Keyboard, or Run another macro.
 4. Configure each action and reorder steps with Move Up and Move Down.
 5. Save the macro.
-6. Select it and click **Start**, or press the configured global hotkey.
+6. Select the macro and click **Start** in the lower right. The same button changes to **Stop** while the macro runs. You can also use the configured global hotkey to start or stop it.
+
+Coordinate, image, and color click steps support **Button hold time (ms)**. The default of `0` releases the button immediately. If an emulator misses clicks, try `100` on the affected step and adjust it based on the response.
+
+If a macro stops early, open **Settings → Open macro log folder** in the main window. The log records the round, step, selected policy, outcome, duration, and failure reason.
 
 ### Run Another Macro
 
@@ -206,7 +210,7 @@ To keep clicking a green button until it disappears, loop a macro containing one
 | Edit template | Select the target position, mark ignored areas, reset to center, or clear ignored areas |
 | Alternate appearances | Additional templates for the same step, each with its own anchor and ignored areas |
 
-To dismiss an optional popup, set the wait to 0 and choose **Skip this step**. **End this round** counts the round toward the main macro’s loop limit. The last or only round ends immediately. Invalid templates, incomplete searches, ambiguous matches, and targets that change before the click stop execution and report the cause.
+To dismiss an optional popup, set the wait to 0 and choose **Skip this step**. If an image or color target disappears or moves during the final check, the macro discards the old coordinates and follows the step’s missing-target setting. **End this round** counts the round toward the main macro’s loop limit. The last or only round ends immediately. Invalid templates, capture failures, incomplete searches, and ambiguous matches stop execution and report the cause.
 
 Legacy macros retain their waiting behavior and fixed-pixel X/Y offsets until a new click anchor is selected. Both legacy `AdaptiveScale` values now use automatic matching. An unavailable explicit scope never falls back to other windows. Window matching requires visible, non-minimized, unobscured content. Uniform scaling is supported; arbitrary rotation, nonuniform stretching, and layout changes are not guaranteed to match.
 
@@ -233,6 +237,13 @@ Supported hotkeys are `F1`–`F12`, or `Ctrl` / `Alt` / `Shift` combined with a 
 ---
 
 ## Changelog
+
+### v1.3.0
+
+- Fixed macro loops stopping unexpectedly when a target changed before a click. Image and color searches now discard the old coordinates and immediately follow the step’s setting to skip the step, end the round, or stop the macro. A timeout during the final check has its own message. [#10](https://github.com/vigosss/AutoMouseClicker/issues/10)
+- Set a button hold time of 0–60000 ms for left and right clicks at coordinates, images, or colors. Existing macros still release immediately. Stopping the macro or exiting the app during a hold releases the button.
+- Open the macro log folder from Settings to see each round and step, including duration, selected policy, outcome, and failure reason. Logs rotate when they reach their size limit.
+- Start and stop a macro with the same button in the lower right. It shows “Stopping…” during cleanup. The macro list keeps its dark background while running, matching the recording and playback page.
 
 ### v1.2.0
 

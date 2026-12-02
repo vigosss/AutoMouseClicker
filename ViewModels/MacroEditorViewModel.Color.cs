@@ -129,6 +129,7 @@ public partial class MacroEditorViewModel
             action.Operation = value.Value;
             if (hadSavedPosition) OnPropertyChanged(nameof(ColorOperationChoices));
             RefreshEditedAction(nameof(ColorOperationValue));
+            OnPropertyChanged(nameof(UsesClickHold));
             OnPropertyChanged(nameof(SavesColorPosition));
         }
     }

@@ -5,6 +5,7 @@ namespace Ming_AutoClicker.Services;
 public static class MacroActionValidator
 {
     public const int MaximumScrollNotches = int.MaxValue / 120;
+    public const int MaximumClickHoldMs = 60_000;
     private const KeyModifiers AllModifiers = KeyModifiers.Control | KeyModifiers.Alt |
                                               KeyModifiers.Shift | KeyModifiers.Windows;
 
@@ -12,6 +13,7 @@ public static class MacroActionValidator
     {
         string? errorKey = action switch
         {
+            ClickableMacroAction { UsesClickHold: true, HoldDurationMs: < 0 or > MaximumClickHoldMs } => "EditorInvalidClickHold",
             FindImageAction find when !IsValidFindImage(find) => "MacroInvalidFindImage",
             FindColorAction { Operation: ColorOperation.SavePosition } color
                 when string.IsNullOrWhiteSpace(color.VariableName) => "MacroMissingPositionName",

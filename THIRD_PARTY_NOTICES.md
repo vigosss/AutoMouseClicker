@@ -4,9 +4,9 @@
 
 M-ing maintains this application under [GPL-3.0-only](LICENSE). Third-party code, runtimes, icons, and fonts retain their original copyrights and license terms.
 
-本文记录 v1.1.0 的项目依赖和 Windows x64 发布资产核对结果；发布工具链为 .NET SDK 10.0.404。发布包中的 `BUILD_INFO.json` 记录该次发布使用的包版本及原生资产；版本升级后须重新核对本文。[源码与构建信息](SOURCE_INFORMATION.md)列出了源码获取方式、原生 DLL 检查记录和尚未完成的核对事项。
+本文记录 v1.3.0 的项目依赖和 Windows x64 发布资产，发布工具链为 .NET SDK 10.0.404。本次复核确认三个 Emgu 原生 DLL 的 SHA-256 与既有记录一致，仓库保留的 Emgu 和 .NET 许可文件与相应 NuGet 包中的原件一致。发布包中的 `BUILD_INFO.json` 记录具体包版本及原生资产。[源码与构建信息](SOURCE_INFORMATION.md)列出了源码获取方式、原生 DLL 检查记录和尚未完成的核对事项。
 
-This inventory covers v1.1.0 project dependencies and Windows x64 assets, with .NET SDK 10.0.404 as the release toolchain. The published `BUILD_INFO.json` records the packages and native assets used for that publication. Recheck this document after dependency updates. See [source and build information](SOURCE_INFORMATION.md) for source locations, native DLL inspection records, and unresolved verification.
+This inventory covers v1.3.0 project dependencies and Windows x64 assets, with .NET SDK 10.0.404 as the release toolchain. The SHA-256 hashes of the three Emgu native DLLs match the recorded values. The retained Emgu and .NET license files match their NuGet package originals. The published `BUILD_INFO.json` records the package versions and native assets. See [source and build information](SOURCE_INFORMATION.md) for source locations, native DLL inspection records, and outstanding checks.
 
 ## 托管依赖与运行时 / Managed dependencies and runtimes
 

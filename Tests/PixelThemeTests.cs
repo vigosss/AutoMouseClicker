@@ -28,6 +28,7 @@ internal static partial class Program
         tests.Add(("Pixel font resources resolve to the bundled Fusion font rather than a system fallback", PixelFontResolution));
         tests.Add(("Pixel main window fits both languages, window sizes and display scales off screen", PixelMainRendering));
         tests.Add(("Macro list shows the configured number of runs in each language", PixelMacroRunCounts));
+        tests.Add(("Macro list keeps the page background while execution locks its cards", PixelMacroListExecutionBackground));
         tests.Add(("Pixel icons retain their original 24-unit coordinates when rasterized", PixelIconRendering));
         tests.Add(("Pixel settings window renders readable controls without overlapping actions", PixelSettingsRendering));
         tests.Add(("Pixel update and confirmation windows keep localized titles and actions visible", PixelDialogRendering));
@@ -153,28 +154,56 @@ internal static partial class Program
     private static void PixelCheckPageFooters(MainWindow window, TabControl tabs, FrameworkElement root, Rect autoFooterBounds, int dpi, string scenario)
     {
         tabs.SelectedIndex = 1;
-        PixelLayout(root, (int)window.Width, (int)window.Height, dpi);
         var macros = (UserControl)window.FindName("MacroListView");
+        var profiles = new ObservableCollection<MacroProfile> { new() { Actions = [new WaitAction()] } };
+        var idle = new DocumentationMainData(profiles, 1);
+        macros.DataContext = idle;
+        PixelLayout(root, (int)window.Width, (int)window.Height, dpi);
         var panel = ((Grid)macros.Content).Children.OfType<Border>().Single();
         PixelCheckPanelContent(panel, scenario + " macro controls");
         var list = (ListBox)macros.FindName("MacroListBox");
         Check(PixelBounds(list, root).Bottom < PixelBounds(panel, root).Top,
             scenario + ": the macro list must leave space above the controls.");
         var buttons = Descendants<Button>(panel).ToArray();
-        Equal(3, buttons.Length);
-        Button Action(string key) => buttons.Single(button => Equals(button.Content, LocalizationService.Current.GetString(key)));
-        var hint = Descendants<TextBlock>(panel).Single(text => text.Text == LocalizationService.Current.GetString("HotkeyMacroHintDisabled"));
-        var actions = new FrameworkElement[] { hint, Action("MacroStart"), Action("MacroStop") };
-        PixelCheckRow(actions, root, scenario + " macro execution controls");
-        foreach (var action in actions)
-            PixelCheckInside(action, (FrameworkElement)panel.Child, scenario + " macro execution control");
+        Equal(2, buttons.Length);
+        var primary = (Button)macros.FindName("MacroPrimaryActionButton");
+        var create = buttons.Single(button => Equals(button.Content, LocalizationService.Current.GetString("MacroCreate")));
+        var hint = Descendants<TextBlock>(panel).Single(text => text.Text == idle.MacroHotkeyHintText);
+        var primaryBounds = PixelBounds(primary, root);
+        var createBounds = PixelBounds(create, root);
+        Check(Math.Abs(primaryBounds.Right - createBounds.Right) < .5 && primaryBounds.Top > createBounds.Bottom,
+            scenario + ": the start/stop button must stay below the create button on the right.");
+        foreach (var (state, label) in new[] {
+            (idle, "MacroStart"),
+            (new DocumentationMainData(profiles, 1) { IsMacroSessionActive = true }, "MacroStop"),
+            (new DocumentationMainData(profiles, 1) { IsMacroSessionActive = true, IsMacroStopping = true }, "StatusStopping"),
+            (idle, "MacroStart") })
+        {
+            macros.DataContext = state;
+            root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            root.UpdateLayout();
+            Equal(primaryBounds, PixelBounds(primary, root));
+            Equal(createBounds, PixelBounds(create, root));
+            Equal(state.MacroHotkeyHintText, hint.Text);
+            Equal(LocalizationService.Current.GetString(label), primary.Content);
+            Equal(!state.IsMacroStopping, primary.IsEnabled);
+            Equal(state.IsNotExecuting, create.IsEnabled);
+            Equal(state.IsMacroSessionActive ? PackIconPixelartIconsKind.None : PackIconPixelartIconsKind.Play,
+                Ming_AutoClicker.Helpers.PixelIcon.GetKind(primary));
+            Equal(state.IsMacroSessionActive ? primary.FindResource("StopGlyph") : null,
+                Ming_AutoClicker.Helpers.PixelIcon.GetGeometry(primary));
+            var caption = (TextBlock)primary.Template.FindName("ButtonContent", primary);
+            PixelCheckText(caption, scenario);
+            PixelCheckInside(caption, primary, scenario + " macro button text");
+            PixelCheckRow(new FrameworkElement[] { hint, primary }, root, scenario + " macro execution controls");
+            PixelCheckInside(hint, (FrameworkElement)panel.Child, scenario + " macro hotkey hint");
+        }
         var macroBounds = PixelBounds(panel, root);
         Check(autoFooterBounds.Height < macroBounds.Height
             && Math.Abs(autoFooterBounds.Left - macroBounds.Left) < .5
             && Math.Abs(autoFooterBounds.Right - macroBounds.Right) < .5
             && Math.Abs(autoFooterBounds.Bottom - macroBounds.Bottom) < .5,
             scenario + ": the compact auto-click footer must align with the sides and bottom of the macro footer.");
-        var createBounds = PixelBounds(Action("MacroCreate"), root);
 
         tabs.SelectedIndex = 2;
         PixelLayout(root, (int)window.Width, (int)window.Height, dpi);
@@ -213,6 +242,45 @@ internal static partial class Program
                     Check(!end.IsEmpty && end.Right <= metadata.ActualWidth + .5,
                         $"{language}: '{count.Text}' must fit before the timestamp at minimum window width.");
                 }
+            }
+        }
+        finally { LocalizationService.Current.ApplyLanguage(originalLanguage); }
+        return Task.CompletedTask;
+    }
+
+    private static Task PixelMacroListExecutionBackground()
+    {
+        var originalLanguage = LocalizationService.Current.SelectedLanguage;
+        try
+        {
+            LocalizationService.Current.ApplyLanguage(AppLanguage.SimplifiedChinese);
+            var macros = new ObservableCollection<MacroProfile>
+            {
+                new() { Name = "领取奖励", LoopEnabled = true, Actions = [new MouseClickAction(), new WaitAction()] },
+                new() { Name = "页面浏览", Actions = [new MouseScrollAction()] }
+            };
+            var view = new MacroListView();
+            var list = (ListBox)view.FindName("MacroListBox");
+            var background = (SolidColorBrush)Application.Current.FindResource("BackgroundBrush");
+            var host = new Border { Background = background, Child = view };
+            foreach (var active in new[] { false, true, false })
+            {
+                view.DataContext = new DocumentationMainData(macros, 1) { IsMacroSessionActive = active };
+                PixelLayout(host, 784, 400, 96);
+                Equal(!active, list.IsEnabled);
+                Equal(macros[0], list.SelectedItem);
+                var selected = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+                var actions = Descendants<Button>(selected).ToList();
+                Check(actions.Count > 0 && actions.All(button => button.IsEnabled == !active));
+
+                var area = PixelBounds(list, host);
+                var lastCard = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(macros.Count - 1);
+                var sampleY = (int)area.Bottom - 8;
+                Check(sampleY > PixelBounds(lastCard, host).Bottom, "Sample the empty list area below the cards.");
+                var pixel = new byte[4];
+                PixelBitmap(host, 96).CopyPixels(new Int32Rect((int)area.Left + 24, sampleY, 1, 1), pixel, 4, 0);
+                Equal(background.Color, Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]));
+                if (active) PixelSave(host, "pixel-macro-running-zh.png", 96);
             }
         }
         finally { LocalizationService.Current.ApplyLanguage(originalLanguage); }
@@ -271,12 +339,7 @@ internal static partial class Program
                     PixelSetDpi(root, dpi);
                     root.Measure(new Size(window.Width, double.PositiveInfinity));
                     PixelLayout(root, (int)window.Width, (int)Math.Ceiling(root.DesiredSize.Height), dpi);
-                    var buttons = Descendants<Button>((FrameworkElement)window.Content).ToArray();
-                    Equal(3, buttons.Length);
-                    PixelCheckRow(buttons, root, $"settings {locale} {dpi} DPI actions");
-                    foreach (var button in buttons) PixelCheckInside(button, root, "Settings action");
-                    foreach (var text in Descendants<TextBlock>((FrameworkElement)window.Content))
-                        PixelCheckText(text, $"settings {locale} {dpi} DPI");
+                    PixelCheckSettingsContent(window, root, $"settings {locale} {dpi} DPI");
                     PixelSave(root, $"pixel-settings-{locale}-{dpi}dpi.png", dpi);
                     PixelCheckNeverShown(window);
                 }
@@ -285,6 +348,24 @@ internal static partial class Program
         }
         finally { LocalizationService.Current.ApplyLanguage(originalLanguage); }
         return Task.CompletedTask;
+    }
+
+    private static void PixelCheckSettingsContent(HotkeySettingsWindow window, FrameworkElement root, string scenario)
+    {
+        var content = (FrameworkElement)window.Content;
+        var buttons = Descendants<Button>(content).ToArray();
+        var logButton = buttons.Single(b => b.Name == "OpenMacroLogsButton");
+        var footerButtons = buttons.Where(b => b != logButton).ToArray();
+        Equal(3, footerButtons.Length);
+        PixelCheckRow(footerButtons, root, scenario + " footer actions");
+        Check(PixelBounds(logButton, root).Bottom <= footerButtons.Min(b => PixelBounds(b, root).Top),
+            scenario + ": the log button overlaps the footer");
+        foreach (var button in buttons) PixelCheckInside(button, root, scenario + " action");
+        foreach (var text in Descendants<TextBlock>(content).Where(PixelParticipates))
+        {
+            PixelCheckInside(text, root, scenario + " label");
+            PixelCheckText(text, scenario);
+        }
     }
 
     private static FrameworkElement PixelWindowRoot(Window window)

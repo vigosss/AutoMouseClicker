@@ -8,6 +8,7 @@
     <Thickness x:Key="PixelStroke">2</Thickness>
     <sys:Double x:Key="PixelGap">4</sys:Double>
     <sys:Double x:Key="PixelIconSize">24</sys:Double>
+    <RectangleGeometry x:Key="StopGlyph" Rect="4,4,16,16"/>
     <!-- Twelve-unit caption glyphs centered in the same 24-unit icon slot. -->
     <Geometry x:Key="PixelCaptionCloseGlyph">M 6,6 H 8 V 8 H 10 V 10 H 14 V 8 H 16 V 6 H 18 V 8 H 16 V 10 H 14 V 14 H 16 V 16 H 18 V 18 H 16 V 16 H 14 V 14 H 10 V 16 H 8 V 18 H 6 V 16 H 8 V 14 H 10 V 10 H 8 V 8 H 6 Z</Geometry>
     <Geometry x:Key="PixelCaptionMinimizeGlyph">M 6,12 H 18 V 14 H 6 Z</Geometry>

@@ -23,6 +23,7 @@ namespace Ming_AutoClicker
 
         private HotkeyService? _hotkeyService;
         private MacroExecutor? _macroExecutor;
+        private MacroRunLog? _macroRunLog;
         private Mutex? _singleInstanceMutex;
         private bool _ownsSingleInstanceMutex;
 
@@ -63,6 +64,7 @@ namespace Ming_AutoClicker
                 ScreenCaptureService = new ScreenCaptureService();
                 ImageMatchService = new ImageMatchService(ScreenCaptureService);
                 _macroExecutor = new MacroExecutor(ImageMatchService, ScreenCaptureService);
+                _macroRunLog = new MacroRunLog(_macroExecutor, MacroRunLog.DefaultDirectory);
                 _hotkeyService = new HotkeyService();
                 var autoClickService = new AutoClickService();
                 RecordingStorageService = new RecordingStorageService();
@@ -115,6 +117,7 @@ namespace Ming_AutoClicker
             MainViewModel?.Dispose();
             _hotkeyService?.Dispose();
             _macroExecutor?.Dispose();
+            _macroRunLog?.Dispose();
             ImageMatchService?.Dispose();
             ScreenCaptureService?.Dispose();
 

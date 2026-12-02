@@ -17,7 +17,7 @@ The `--input-layout-only` check renders the editor's loop fields in Chinese and 
 
 The suite checks input ordering, wheel signs and overflow bounds, partial failures and cancellation cleanup, macro execution, legacy JSON, cloning, hotkey conflict matching, and editor validation/save/cancel behavior. It also renders both editor panels in Chinese and English at 700×500 and 800×600 without showing a window. Images are written under `Tests/bin/Release/net10.0-windows/artifacts/`.
 
-Macro tests cover nested calls, jumps that discard waiting callers, target renames and missing targets, and stopping mutual jumps. Image tests cover all three missing-image policies, including cancellation during the loop interval and ending the main macro’s round from a child.
+Macro tests cover nested calls, jumps that discard waiting callers, target renames and missing targets, and stopping mutual jumps. The macro page checks cover the start/stop button and sample the rendered background below the last card before, during, and after execution. Image tests cover all three missing-image policies, including cancellation during the loop interval and ending the main macro’s round from a child.
 
 Recording tests use temporary JSON storage, fake capture/input, and a controllable monotonic clock. They cover progress resets between recordings, stale callbacks, enabled-action counts and loops, pause/resume timing, stopping and cleanup failures, empty recordings, and parameter validation. The recording page is rendered in Chinese and English at 644/784 DIP content widths (the minimum/default main window widths) and 96/120/144/192 DPI, with assertions that the two-row footer remains stable and its controls do not overlap. DPI changes invalidate all generated layout before establishing each scenario's baseline.
 
@@ -43,7 +43,7 @@ Before release, verify these scenarios interactively on Windows:
 - Capture the same target at different display DPI and browser zoom levels, move its window between monitors, and verify the highlighted click point before running the macro.
 - Bind a window and a relative client region; move/resize it, then minimize, cover, close, or duplicate it. Explicit scope failures must never search other windows.
 - Test duplicate buttons, transparent padding, ignored changing numbers, and alternate appearances. Verify the candidate order before explicitly selecting the Nth target.
-- Stop during a long image search, and move or remove the target before the final verification. No subsequent click or macro step should occur after failure or cancellation.
+- Stop during a long image search and confirm that no later step runs. Move or remove the target before the final verification and check each missing-target setting. The macro must discard the old coordinates and follow the selected policy.
 
 These interactive target-application and physical-hotkey checks are not replaced by the fake-input suite.
 

@@ -126,6 +126,8 @@ internal static partial class Program
             window.ShowResult(new MatchResult { FailureReason = MatchFailureReason.BelowThreshold, Snapshot = snapshot, CaptureBounds = bounds });
             Check(!window.IsMatching);
             Check(!window.IsClosed);
+            Equal("—", ((TextBlock)window.FindName("TxtSimilarity")).Text);
+            Equal("—", ((TextBlock)window.FindName("TxtSecondBest")).Text);
             Equal(0, cancellations);
             Equal(Visibility.Collapsed, ((Button)window.FindName("StopTestButton")).Visibility);
             window.Close();

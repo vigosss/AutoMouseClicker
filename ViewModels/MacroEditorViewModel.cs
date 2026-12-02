@@ -37,6 +37,7 @@ namespace Ming_AutoClicker.ViewModels
         private bool _imageAdvancedExpanded;
         private readonly Dictionary<FindImageAction, ImageFields> _imageFields = new();
         private readonly Dictionary<MouseScrollAction, ScrollFields> _scrollFields = new();
+        private readonly Dictionary<ClickableMacroAction, string> _clickHoldDrafts = new();
         private NotifyCollectionChangedEventHandler? _collectionChangedHandler;
 
         /// <summary>
@@ -107,6 +108,8 @@ namespace Ming_AutoClicker.ViewModels
                     OnPropertyChanged(nameof(ClickX));
                     OnPropertyChanged(nameof(ClickY));
                     OnPropertyChanged(nameof(ClickOperation));
+                    OnPropertyChanged(nameof(UsesClickHold));
+                    OnPropertyChanged(nameof(ClickHoldText));
                     OnPropertyChanged(nameof(ScrollDirectionValue));
                     OnPropertyChanged(nameof(ScrollPositionModeValue));
                     OnPropertyChanged(nameof(UsesScrollCoordinates));
@@ -530,6 +533,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (FindImageAction is not { } action || string.IsNullOrEmpty(value) || action.Operation == value) return;
                 action.Operation = value;
                 RefreshEditedAction(nameof(Operation));
+                OnPropertyChanged(nameof(UsesClickHold));
             }
         }
 
@@ -656,6 +660,34 @@ namespace Ming_AutoClicker.ViewModels
                     CollectionViewSource.GetDefaultView(Actions).Refresh();
                 }
             }
+        }
+
+        public bool UsesClickHold => SelectedAction is ClickableMacroAction { UsesClickHold: true };
+
+        public string ClickHoldText
+        {
+            get => SelectedAction is ClickableMacroAction action
+                ? _clickHoldDrafts.GetValueOrDefault(action, action.HoldDurationMs.ToString()) : string.Empty;
+            set
+            {
+                if (SelectedAction is not ClickableMacroAction { UsesClickHold: true } action) return;
+                _clickHoldDrafts[action] = value;
+                if (TryParseClickHold(value, out var duration)) action.HoldDurationMs = duration;
+                _macro.UpdatedAt = DateTime.Now;
+                OnPropertyChanged();
+            }
+        }
+
+        private static bool TryParseClickHold(string value, out int duration) =>
+            int.TryParse(value, out duration) && duration is >= 0 and <= MacroActionValidator.MaximumClickHoldMs;
+
+        private bool TryValidateClickHold(ClickableMacroAction action, out string error)
+        {
+            error = string.Empty;
+            if (!action.UsesClickHold || !_clickHoldDrafts.TryGetValue(action, out var draft) ||
+                TryParseClickHold(draft, out _)) return true;
+            error = LocalizationService.Current.GetString("EditorInvalidClickHold");
+            return false;
         }
 
         #endregion
@@ -1013,7 +1045,8 @@ namespace Ming_AutoClicker.ViewModels
                 {
                     var action = Actions[i];
                     string error;
-                    if ((action is MouseScrollAction scroll && !TryValidateScrollFields(scroll, out error)) ||
+                    if ((action is ClickableMacroAction click && !TryValidateClickHold(click, out error)) ||
+                        (action is MouseScrollAction scroll && !TryValidateScrollFields(scroll, out error)) ||
                         (action is FindColorAction color && !TryValidateColorFields(color, out error)) ||
                         (action is FindImageAction image && !TryValidateImageFields(image, out error)) ||
                         !MacroActionValidator.TryValidate(action, out error))
@@ -1061,6 +1094,7 @@ namespace Ming_AutoClicker.ViewModels
                 LoopIntervalMs = original.LoopIntervalMs;
 
                 Actions.Clear();
+                _clickHoldDrafts.Clear();
                 _scrollFields.Clear();
                 _colorFields.Clear();
                 foreach (var action in original.Actions)
@@ -1210,6 +1244,7 @@ namespace Ming_AutoClicker.ViewModels
             if (SelectedAction == null) return;
 
             var index = _selectedActionIndex;
+            if (SelectedAction is ClickableMacroAction click) _clickHoldDrafts.Remove(click);
             if (SelectedAction is MouseScrollAction scroll) _scrollFields.Remove(scroll);
             if (SelectedAction is FindColorAction color) _colorFields.Remove(color);
             Actions.Remove(SelectedAction);

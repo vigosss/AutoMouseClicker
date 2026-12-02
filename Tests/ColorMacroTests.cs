@@ -180,14 +180,20 @@ internal static partial class Program
         Equal(MatchFailureReason.ScopeUnavailable, failure.MatchResult!.FailureReason);
         Equal(0, failed.Sender.Batches.Count);
 
-        using var changed = new ColorMacroFixture(capture => capture == 1 ? 0 : null);
         var click = ColorStep(ColorOperation.Click);
-        click.NotFoundBehavior = ImageNotFoundBehavior.SkipStep;
-        var lost = await changed.Run(new() { Actions = [click, new KeyPressAction()] });
-        Check(!lost.Success);
-        Equal(MatchFailureReason.TargetChanged, lost.MatchResult!.FailureReason);
-        Equal(0, changed.Sender.Positions.Count);
-        Equal(0, changed.Sender.Batches.Count);
+        foreach (var policy in Enum.GetValues<ImageNotFoundBehavior>())
+        {
+            using var changed = new ColorMacroFixture(capture => capture == 1 ? 0 : null);
+            click.NotFoundBehavior = policy;
+            MacroExecutionEventArgs? colorStep = null;
+            changed.Executor.ActionExecuted += (_, step) => { if (step.Action is FindColorAction) colorStep = step; };
+            var result = await changed.Run(new() { Actions = [click, new KeyPressAction()] });
+            Equal(policy != ImageNotFoundBehavior.Stop, result.Success);
+            Equal(MatchFailureReason.TargetChanged, colorStep?.MatchResult?.FailureReason);
+            Equal(0, changed.Sender.Positions.Count);
+            Equal(policy == ImageNotFoundBehavior.SkipStep ? 1 : 0, changed.Sender.Batches.Count);
+            Check(changed.Sender.Batches.All(batch => batch[0].type == Win32Api.INPUT_KEYBOARD));
+        }
 
         MacroExecutor? running = null;
         using var cancelled = new ColorMacroFixture(capture =>
@@ -196,6 +202,7 @@ internal static partial class Program
             return 0;
         });
         running = cancelled.Executor;
+        click.NotFoundBehavior = ImageNotFoundBehavior.SkipStep;
         var stopped = await cancelled.Run(new() { Actions = [click] });
         Check(!stopped.Success);
         Equal(0, cancelled.Sender.Positions.Count);

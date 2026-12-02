@@ -16,7 +16,7 @@
                  ItemsSource="{Binding Macros}"
                  SelectedItem="{Binding SelectedMacro}"
                  IsEnabled="{Binding IsNotExecuting}"
-                 Style="{StaticResource ModernListBox}">
+                 Style="{StaticResource PageListBox}">
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource CardListBoxItem}"/>
             </ListBox.ItemContainerStyle>
@@ -84,10 +84,9 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.ColumnSpan="3"
+                <Button Grid.ColumnSpan="2"
                         Content="{DynamicResource MacroCreate}"
                         helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.AddBox}"
                         Style="{StaticResource PrimaryButton}"
@@ -97,18 +96,28 @@
                            Text="{Binding MacroHotkeyHintText}"
                            Style="{StaticResource CaptionText}" TextWrapping="Wrap"
                            VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Button Grid.Row="2" Grid.Column="1"
-                        Content="{DynamicResource MacroStart}"
-                        helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"
-                        Style="{StaticResource SuccessButton}"
-                        MinWidth="96" MinHeight="32" Padding="12,0" Margin="0,0,8,0"
-                        Command="{Binding StartMacroCommand}"/>
-                <Button Grid.Row="2" Grid.Column="2"
-                        Content="{DynamicResource MacroStop}"
-                        helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.DebugStop}"
-                        Style="{StaticResource DangerButton}"
-                        MinWidth="96" MinHeight="32" Padding="12,0"
-                        Command="{Binding StopMacroCommand}"/>
+                <Button x:Name="MacroPrimaryActionButton" Grid.Row="2" Grid.Column="1"
+                        Width="128" MinHeight="32" Padding="12,0" Command="{Binding MacroPrimaryActionCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SuccessButton}">
+                            <Setter Property="Content" Value="{DynamicResource MacroStart}"/>
+                            <Setter Property="helpers:PixelIcon.Kind" Value="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMacroSessionActive}" Value="True">
+                                    <Setter Property="Content" Value="{DynamicResource MacroStop}"/>
+                                    <Setter Property="Background" Value="#311429"/>
+                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                                    <Setter Property="helpers:PixelIcon.Kind" Value="{x:Static iconPacks:PackIconPixelartIconsKind.None}"/>
+                                    <Setter Property="helpers:PixelIcon.Geometry" Value="{StaticResource StopGlyph}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsMacroStopping}" Value="True">
+                                    <Setter Property="Content" Value="{DynamicResource StatusStopping}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
             </Grid>
         </helpers:PixelBorder>
     </Grid>

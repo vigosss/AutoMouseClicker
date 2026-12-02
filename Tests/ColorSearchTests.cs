@@ -115,6 +115,19 @@ internal static partial class Program
         Equal(MatchFailureReason.TimedOut, expired.FailureReason);
         Check(expired.IsOrdinaryMiss);
 
+        var slowVerification = new ColorTestSource(n =>
+        {
+            var frame = ColorTestFrame();
+            if (n == 1) frame.Image[0, 0] = new Bgr(0, 0, 0);
+            else Thread.Sleep(150);
+            return frame;
+        });
+        var incomplete = await new ColorSearchService(slowVerification).WaitForColorAsync(action);
+        Equal(2, slowVerification.Captures);
+        Equal(MatchFailureReason.TimedOut, incomplete.FailureReason);
+        Equal(LocalizationService.Current.GetString("MatchVerificationIncomplete"), incomplete.ErrorMessage);
+        Check(!incomplete.IsOrdinaryMiss);
+
         using var stop = new CancellationTokenSource();
         var duringVerification = new ColorTestSource(n =>
         {

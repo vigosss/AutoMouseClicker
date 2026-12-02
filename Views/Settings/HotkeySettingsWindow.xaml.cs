@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
@@ -106,6 +108,20 @@ namespace Ming_AutoClicker.Views.Settings
             _candidate = HotkeyGesture.Default;
             UpdateCandidateDisplay();
             HotkeyInput.Focus();
+        }
+
+        private void OnOpenMacroLogsClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var directory = Directory.CreateDirectory(MacroRunLog.DefaultDirectory);
+                using var process = Process.Start(new ProcessStartInfo(directory.FullName) { UseShellExecute = true });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                ValidationText.Text = LocalizationService.Current.Format("SettingsOpenMacroLogsFailed", ex.Message);
+            }
         }
 
         private void OnCancelClick(object sender, RoutedEventArgs e) => Close();

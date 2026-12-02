@@ -37,6 +37,9 @@ namespace Ming_AutoClicker.Services
         public string MacroName { get; set; } = string.Empty;
         public string MacroPath { get; set; } = string.Empty;
         public MacroStepOutcome Outcome { get; set; }
+        public int RoundNumber { get; init; } = 1;
+        public bool WasCancelled { get; internal set; }
+        internal long StartedTimestamp { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
 
         internal MacroExecutionEventArgs WithResult(MacroStepOutcome outcome, string message,
             MatchResult? matchResult = null, string? rootMacroId = null)
@@ -206,16 +209,15 @@ namespace Ming_AutoClicker.Services
         /// <summary>
         /// 停止宏执行
         /// </summary>
-        public void Stop()
+        public void Stop() => _ = StopAsync();
+
+        internal Task StopAsync()
         {
             lock (_lockObject)
             {
-                if (State != MacroExecutionState.Running && State != MacroExecutionState.Paused)
-                {
-                    return;
-                }
-
-                _cancellationTokenSource?.Cancel();
+                if (IsRunning)
+                    _cancellationTokenSource?.Cancel();
+                return _executionTask ?? Task.CompletedTask;
             }
         }
 
@@ -333,6 +335,7 @@ namespace Ming_AutoClicker.Services
                         RootMacroId = root.Id,
                         MacroName = MacroExecutionPlan.DisplayName(frame.Profile),
                         MacroPath = string.Join(" → ", stack.Select(item => MacroExecutionPlan.DisplayName(item.Profile))),
+                        RoundNumber = CompletedLoopCount + 1,
                         ActionIndex = CurrentActionIndex,
                         Action = action,
                         Outcome = MacroStepOutcome.Started
@@ -366,7 +369,8 @@ namespace Ming_AutoClicker.Services
                     cancellationToken.ThrowIfCancellationRequested();
                     var outcome = result.Success ? MacroStepOutcome.Completed : MacroStepOutcome.Failed;
                     var detail = result.Message;
-                    if (!result.Success && result.MatchResult?.IsOrdinaryMiss == true)
+                    if (!result.Success && result.MatchResult is { } match &&
+                        (match.IsOrdinaryMiss || match.FailureReason == MatchFailureReason.TargetChanged))
                     {
                         var behavior = action switch
                         {
@@ -377,12 +381,12 @@ namespace Ming_AutoClicker.Services
                         if (behavior == ImageNotFoundBehavior.SkipStep)
                         {
                             outcome = MacroStepOutcome.Skipped;
-                            detail = strings.GetString(action is FindColorAction ? "ExecutorColorSkipped" : "ExecutorImageSkipped");
+                            detail = strings.Format("ExecutorStepSkippedReason", detail);
                         }
                         else if (behavior == ImageNotFoundBehavior.EndRound)
                         {
                             outcome = MacroStepOutcome.RoundEnded;
-                            detail = strings.GetString(action is FindColorAction ? "ExecutorColorRoundEnded" : "ExecutorRoundEnded");
+                            detail = strings.Format("ExecutorRoundEndedReason", detail);
                         }
                     }
                     lastStep = lastStep.WithResult(outcome, detail, result.MatchResult);
@@ -445,7 +449,10 @@ namespace Ming_AutoClicker.Services
                 _isPaused = false;
             }
             if (cancelled)
+            {
                 result = result.WithResult(MacroStepOutcome.Failed, LocalizationService.Current.GetString("ExecutorCancelled"));
+                result.WasCancelled = true;
+            }
             StateChanged?.Invoke(this, finalState);
             OnExecutionCompleted(result);
         }
@@ -515,13 +522,20 @@ namespace Ming_AutoClicker.Services
 
             if (!matchResult.Found)
             {
+                var strings = LocalizationService.Current;
                 var reason = string.IsNullOrWhiteSpace(matchResult.ErrorMessage)
-                    ? LocalizationService.Current.GetMatchFailureText(matchResult.FailureReason)
+                    ? strings.GetMatchFailureText(matchResult.FailureReason)
                     : matchResult.ErrorMessage;
-                return (false, LocalizationService.Current.Format("ExecutorImageNotFound", reason, matchResult.Similarity), matchResult);
+                if (matchResult.HasCandidate)
+                {
+                    if (matchResult.FailureReason == MatchFailureReason.BelowThreshold)
+                        reason = strings.GetString("MatchBelowThreshold");
+                    reason = strings.Format("ExecutorImageNotFound", reason, matchResult.Similarity);
+                }
+                return (false, reason, matchResult);
             }
 
-            return await ExecuteMatchedPointActionAsync(action.Operation, matchResult, cancellationToken);
+            return await ExecuteMatchedPointActionAsync(action.Operation, matchResult, action.HoldDurationMs, cancellationToken);
         }
 
         private async Task<(bool Success, string Message, MatchResult? MatchResult)> ExecuteFindColorActionAsync(
@@ -547,11 +561,11 @@ namespace Ming_AutoClicker.Services
                 positions[name] = new Point(result.ClickX, result.ClickY);
                 return (true, strings.Format("ExecutorPositionSaved", name, result.ClickX, result.ClickY), result);
             }
-            return await ExecuteMatchedPointActionAsync(action.Operation.ToString(), result, cancellationToken);
+            return await ExecuteMatchedPointActionAsync(action.Operation.ToString(), result, action.HoldDurationMs, cancellationToken);
         }
 
         private async Task<(bool Success, string Message, MatchResult? MatchResult)> ExecuteMatchedPointActionAsync(
-            string operation, MatchResult matchResult, CancellationToken cancellationToken)
+            string operation, MatchResult matchResult, int holdDurationMs, CancellationToken cancellationToken)
         {
             var clickX = matchResult.ClickX;
             var clickY = matchResult.ClickY;
@@ -562,13 +576,13 @@ namespace Ming_AutoClicker.Services
             {
                 case "click":
                     cancellationToken.ThrowIfCancellationRequested();
-                    await _inputService.ClickAsync(clickX, clickY, false, cancellationToken);
+                    await _inputService.ClickAsync(clickX, clickY, false, cancellationToken, holdDurationMs);
                     await Task.Delay(50, cancellationToken); // 短暂延迟确保点击生效
                     return (true, LocalizationService.Current.Format("ExecutorClicked", clickX, clickY), matchResult);
 
                 case "rightclick":
                     cancellationToken.ThrowIfCancellationRequested();
-                    await _inputService.ClickAsync(clickX, clickY, true, cancellationToken);
+                    await _inputService.ClickAsync(clickX, clickY, true, cancellationToken, holdDurationMs);
                     await Task.Delay(50, cancellationToken);
                     return (true, LocalizationService.Current.Format("ExecutorRightClicked", clickX, clickY), matchResult);
 
@@ -617,13 +631,13 @@ namespace Ming_AutoClicker.Services
             {
                 case "click":
                     cancellationToken.ThrowIfCancellationRequested();
-                    await _inputService.ClickAsync(x, y, false, cancellationToken);
+                    await _inputService.ClickAsync(x, y, false, cancellationToken, action.HoldDurationMs);
                     await Task.Delay(50, cancellationToken);
                     return (true, LocalizationService.Current.Format("ExecutorClicked", x, y), null);
 
                 case "rightclick":
                     cancellationToken.ThrowIfCancellationRequested();
-                    await _inputService.ClickAsync(x, y, true, cancellationToken);
+                    await _inputService.ClickAsync(x, y, true, cancellationToken, action.HoldDurationMs);
                     await Task.Delay(50, cancellationToken);
                     return (true, LocalizationService.Current.Format("ExecutorRightClicked", x, y), null);
 

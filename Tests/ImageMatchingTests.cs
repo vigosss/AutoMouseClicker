@@ -233,7 +233,9 @@ internal static partial class Program
             var result = await fixture.Matcher.WaitForImageAsync(fixture.Action(template));
             Equal(2, source.Captures);
             Check(!result.Found);
-            Equal(MatchFailureReason.TargetChanged, result.FailureReason);
+            Equal(MatchFailureReason.TimedOut, result.FailureReason);
+            Equal(LocalizationService.Current.GetString("MatchVerificationIncomplete"), result.ErrorMessage);
+            Check(!result.IsOrdinaryMiss);
         }
         using var cancellation = new CancellationTokenSource();
         source = new ImageTestFrameSource(frame, count => { if (count == 2) cancellation.Cancel(); });
@@ -268,7 +270,19 @@ internal static partial class Program
         Check(result.Found, $"Variant identity: {result.FailureReason}, {result.ErrorMessage}");
         Equal(1, result.TemplateIndex);
         Equal(result.GetRectangle().X + (int)Math.Round((result.Width - 1) * 0.8), result.ClickX);
-        return;
+
+        ImagePaste(frame, template, 50, 60);
+        FindImageAction? changed = null;
+        var changedSource = new ImageTestFrameSource(frame, count =>
+        {
+            if (count == 2) changed!.ImagePath = "replaced.png";
+        });
+        using var other = new ImageMatchFixture(changedSource);
+        changed = other.Action(template);
+        result = await other.Matcher.WaitForImageAsync(changed);
+        Equal(2, changedSource.Captures);
+        Equal(MatchFailureReason.InvalidTemplate, result.FailureReason);
+        Equal(LocalizationService.Current.GetString("MatchVerificationTemplateChanged"), result.ErrorMessage);
     }
 
     private static async Task ImageWaitTargetChanged()

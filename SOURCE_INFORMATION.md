@@ -21,9 +21,9 @@ A formal release should use a clean, publicly available tagged commit and retain
 
 ## 从源码构建 / Build the application
 
-在 Windows 上安装 `global.json` 允许的 .NET SDK（基线 10.0.401，允许最新功能带）。v1.1.0 的本地发布验证及 GitHub Actions 使用 SDK 10.0.404，自包含发布使用 .NET 10.0.15；工作流会核对实际选中的 SDK。然后在对应提交的仓库根目录执行：
+在 Windows 上安装 `global.json` 允许的 .NET SDK（基线 10.0.401，允许最新功能带）。v1.3.0 的本地发布验证及 GitHub Actions 使用 SDK 10.0.404，自包含发布使用 .NET 10.0.15。工作流会核对实际选中的 SDK。在对应提交的仓库根目录运行以下命令。
 
-On Windows, install an SDK allowed by `global.json` (baseline 10.0.401 with latest-feature roll-forward). Local release validation and GitHub Actions for v1.1.0 use SDK 10.0.404, with .NET 10.0.15 for self-contained publication; the workflow verifies the selected SDK. Check out the intended commit and run from the repository root:
+On Windows, install an SDK allowed by `global.json` (baseline 10.0.401 with latest-feature roll-forward). Local release validation and GitHub Actions for v1.3.0 use SDK 10.0.404 with .NET 10.0.15 for self-contained publication. The workflow verifies the selected SDK. Run the following commands from the root of the intended checkout.
 
 ```powershell
 git clone https://github.com/vigosss/AutoMouseClicker.git

@@ -38,9 +38,13 @@ public sealed class MacroInputService
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    /// <summary>Moves and clicks without an intervening delay; partial sends always release the button.</summary>
-    public Task ClickAsync(int x, int y, bool rightButton, CancellationToken cancellationToken = default)
+    public Task ClickAsync(int x, int y, bool rightButton, CancellationToken cancellationToken = default) =>
+        ClickAsync(x, y, rightButton, cancellationToken, holdDurationMs: 0);
+
+    public async Task ClickAsync(int x, int y, bool rightButton, CancellationToken cancellationToken, int holdDurationMs)
     {
+        if (holdDurationMs is < 0 or > MacroActionValidator.MaximumClickHoldMs)
+            throw new ArgumentOutOfRangeException(nameof(holdDurationMs));
         MoveTo(x, y, cancellationToken);
 
         var down = new Win32Api.INPUT
@@ -61,9 +65,24 @@ public sealed class MacroInputService
         Exception? failure = null;
         try
         {
-            var sent = _sender.SendInputs(new[] { down, up });
-            needsRelease = sent != 0 && sent != 2;
-            if (sent != 2) throw InputFailure(sent, 2);
+            Win32Api.INPUT[] inputs = holdDurationMs == 0 ? [down, up] : [down];
+            var sent = _sender.SendInputs(inputs);
+            needsRelease = sent != 0 && (holdDurationMs > 0 || sent != inputs.Length);
+            if (sent != inputs.Length) throw InputFailure(sent, inputs.Length);
+            if (holdDurationMs > 0)
+            {
+                try
+                {
+                    await Task.Delay(holdDurationMs, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Stop releases the button immediately. A failed send still gets the cleanup retry below.
+                    var released = _sender.SendInputs([up]);
+                    if (released != 1) throw InputFailure(released, 1);
+                    needsRelease = false;
+                }
+            }
             cancellationToken.ThrowIfCancellationRequested();
         }
         catch (Exception ex) { failure = ex; }
@@ -78,12 +97,11 @@ public sealed class MacroInputService
                 }
                 catch (Exception releaseError)
                 {
-                    failure = new AggregateException(failure ?? releaseError, releaseError);
+                    failure = failure == null ? releaseError : new AggregateException(failure, releaseError);
                 }
             }
         }
         if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
-        return Task.CompletedTask;
     }
 
     public async Task ScrollAsync(MouseScrollAction action, CancellationToken cancellationToken = default)

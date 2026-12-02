@@ -15,7 +15,7 @@ namespace Ming_AutoClicker.Models
     /// <summary>
     /// 找图动作 - 在屏幕上查找图像并执行操作
     /// </summary>
-    public class FindImageAction : MacroAction
+    public class FindImageAction : ClickableMacroAction
     {
         private double _matchThreshold = 0.8;
 
@@ -81,6 +81,7 @@ namespace Ming_AutoClicker.Models
         /// 找到后的操作类型
         /// </summary>
         public string Operation { get; set; } = "Click";
+        internal override bool UsesClickHold => !string.Equals(Operation, "MoveTo", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// 目标位置的 X 偏移（相对于匹配图像中心）
@@ -135,6 +136,7 @@ namespace Ming_AutoClicker.Models
                 SearchScope = SearchScope.Clone(),
                 SelectionMode = SelectionMode,
                 MatchIndex = MatchIndex,
+                HoldDurationMs = HoldDurationMs,
                 Operation = Operation,
                 OffsetX = OffsetX,
                 OffsetY = OffsetY

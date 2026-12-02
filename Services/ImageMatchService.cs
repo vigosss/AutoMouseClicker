@@ -510,7 +510,8 @@ public sealed class ImageMatchService : IDisposable
             }
             else
             {
-                last = Failure(MatchFailureReason.TimedOut, Text("MatchSearchIncomplete"));
+                var stage = last?.Found == true && verifyBeforeReturn ? "MatchVerificationIncomplete" : "MatchSearchIncomplete";
+                last = Failure(MatchFailureReason.TimedOut, Text(stage));
             }
         }
         last.ElapsedMilliseconds = budget.ElapsedMilliseconds;
@@ -535,14 +536,14 @@ public sealed class ImageMatchService : IDisposable
             budget.Check();
             using var frame = _frames.Capture(action.SearchScope);
             budget.Check();
-            // A moved/resized bound window changes the meaning of the old position; do a full search again.
+            // A moved/resized bound window changes the meaning of the old position.
             if (frame.Bounds != previous.CaptureBounds) return Failure(MatchFailureReason.TargetChanged, Text("MatchTargetChanged"));
             while (!(entered = Monitor.TryEnter(_matchLock, 10))) budget.Check();
             budget.Check();
             ObjectDisposedException.ThrowIf(_disposed, this);
             var variant = action.GetTemplates().ElementAtOrDefault(previous.TemplateIndex);
             if (variant == null || !string.Equals(variant.ImagePath, previous.TemplatePath, StringComparison.OrdinalIgnoreCase))
-                return Failure(MatchFailureReason.TargetChanged, Text("MatchTargetChanged"));
+                return Failure(MatchFailureReason.InvalidTemplate, Text("MatchVerificationTemplateChanged"));
             var prepared = GetTemplate(variant);
             var template = prepared.GetSize(previous.Width, previous.Height);
             var rectangle = previous.GetRectangle();
@@ -554,7 +555,10 @@ public sealed class ImageMatchService : IDisposable
             using var color = frame.Image.Copy(rectangle);
             using var gray = color.Convert<Gray, byte>();
             var peaks = FindPeaks(gray, template, previous.Threshold, budget);
-            if (peaks.Count != 1 || !VerifyAppearance(color.Data, peaks[0].Location, template, previous.Threshold, budget))
+            var verified = peaks.Count == 1 && VerifyAppearance(color.Data, peaks[0].Location, template, previous.Threshold, budget);
+            budget.Check();
+            if (peaks.Count > 1) return Failure(MatchFailureReason.Ambiguous, Text("MatchMultipleCandidates"));
+            if (!verified)
                 return Failure(MatchFailureReason.TargetChanged, Text("MatchTargetChanged"));
             var origin = new Point(checked(frame.Bounds.X + rectangle.X), checked(frame.Bounds.Y + rectangle.Y));
             var candidate = MakeCandidate(peaks[0].Location, template.Width, template.Height, peaks[0].Score,
@@ -570,7 +574,7 @@ public sealed class ImageMatchService : IDisposable
             return result;
         }
         catch (OperationCanceledException) { return Failure(MatchFailureReason.Cancelled); }
-        catch (SearchBudgetExceededException) { return Failure(MatchFailureReason.TargetChanged, Text("MatchTargetChanged")); }
+        catch (SearchBudgetExceededException) { return Failure(MatchFailureReason.TimedOut, Text("MatchVerificationIncomplete")); }
         catch (ImageSearchScopeException ex) { return Failure(MatchFailureReason.ScopeUnavailable, ex.Message); }
         catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or UnauthorizedAccessException or OverflowException)
         { return Failure(MatchFailureReason.InvalidTemplate, ex.Message); }

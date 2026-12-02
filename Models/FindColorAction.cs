@@ -8,7 +8,7 @@ namespace Ming_AutoClicker.Models;
 [JsonConverter(typeof(JsonStringEnumConverter<ColorOperation>))]
 public enum ColorOperation { Click, RightClick, MoveTo, SavePosition }
 
-public sealed class FindColorAction : MacroAction
+public sealed class FindColorAction : ClickableMacroAction
 {
     public override ActionType Type => ActionType.FindColor;
     public string TargetColor { get; set; } = "#4EB86F";
@@ -17,6 +17,7 @@ public sealed class FindColorAction : MacroAction
     public int TimeoutMs { get; set; } = 30_000;
     public ImageNotFoundBehavior NotFoundBehavior { get; set; } = ImageNotFoundBehavior.Stop;
     public ColorOperation Operation { get; set; } = ColorOperation.Click;
+    internal override bool UsesClickHold => Operation is ColorOperation.Click or ColorOperation.RightClick;
     public string VariableName { get; set; } = string.Empty;
 
     public static bool TryParseColor(string? value, out Color color)
@@ -55,6 +56,7 @@ public sealed class FindColorAction : MacroAction
         SearchScope = SearchScope.Clone(),
         TimeoutMs = TimeoutMs,
         NotFoundBehavior = NotFoundBehavior,
+        HoldDurationMs = HoldDurationMs,
         Operation = Operation,
         VariableName = VariableName
     };

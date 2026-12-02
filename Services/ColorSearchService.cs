@@ -89,7 +89,7 @@ public sealed class ColorSearchService(IImageFrameSource frames)
         return null;
     }
 
-    /// <summary>A completed miss can follow the macro's miss policy. Capture and verification errors cannot.</summary>
+    /// <summary>Waits for a matching pixel and optionally checks its position in a fresh frame.</summary>
     public async Task<MatchResult> WaitForColorAsync(FindColorAction action, CancellationToken cancellationToken = default,
         int intervalMs = 200, bool verifyBeforeReturn = true)
     {
@@ -105,13 +105,14 @@ public sealed class ColorSearchService(IImageFrameSource frames)
                 last = FindColor(action, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!last.Found && !last.IsOrdinaryMiss) break;
-                if (Expired()) return TimedOut(timer, afterMiss: false);
+                if (Expired()) return TimedOut(timer, "MatchSearchIncomplete");
 
                 if (last.Found)
                 {
                     if (!verifyBeforeReturn) break;
                     var fresh = FindColor(action, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
+                    if ((fresh.Found || fresh.IsOrdinaryMiss) && Expired()) return TimedOut(timer, "MatchVerificationIncomplete");
                     if (fresh.IsOrdinaryMiss || (fresh.Found &&
                         (fresh.X != last.X || fresh.Y != last.Y || fresh.CaptureBounds != last.CaptureBounds)))
                     {
@@ -119,7 +120,6 @@ public sealed class ColorSearchService(IImageFrameSource frames)
                         fresh.FailureReason = MatchFailureReason.TargetChanged;
                         fresh.ErrorMessage = Text("MatchTargetChanged");
                     }
-                    if (fresh.Found && Expired()) return TimedOut(timer, afterMiss: false);
                     last = fresh;
                     break;
                 }
@@ -137,7 +137,7 @@ public sealed class ColorSearchService(IImageFrameSource frames)
                 while ((remaining = action.TimeoutMs - (int)timer.ElapsedMilliseconds) > 0)
                     await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                return TimedOut(timer, afterMiss: true);
+                return TimedOut(timer, "MatchTimedOut", afterMiss: true);
             }
         }
         catch (OperationCanceledException) { last = new MatchResult { FailureReason = MatchFailureReason.Cancelled }; }
@@ -145,11 +145,11 @@ public sealed class ColorSearchService(IImageFrameSource frames)
         return last;
     }
 
-    private static MatchResult TimedOut(Stopwatch timer, bool afterMiss) => new()
+    private static MatchResult TimedOut(Stopwatch timer, string messageKey, bool afterMiss = false) => new()
     {
         FailureReason = MatchFailureReason.TimedOut,
         WaitExpiredAfterMiss = afterMiss,
-        ErrorMessage = Text(afterMiss ? "MatchTimedOut" : "MatchSearchIncomplete"),
+        ErrorMessage = Text(messageKey),
         ElapsedMilliseconds = timer.ElapsedMilliseconds
     };
 
