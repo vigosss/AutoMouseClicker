@@ -13,7 +13,7 @@
 
 Ming AutoClicker is a WPF and OpenCV desktop automation tool with continuous clicking, mouse and keyboard recording/playback, editable macros, image recognition, coordinate clicks, and per-item global hotkeys.
 
-Current version: **v1.3.0** · [Download the latest release](https://github.com/vigosss/AutoMouseClicker/releases/latest)
+Current version: **v1.3.1** · [Download the latest release](https://github.com/vigosss/AutoMouseClicker/releases/latest)
 
 </div>
 
@@ -239,6 +239,13 @@ Supported hotkeys are `F1`–`F12`, or `Ctrl` / `Alt` / `Shift` combined with a 
 ---
 
 ## Changelog
+
+### v1.3.1
+
+- Fixed macro loops stopping unexpectedly when the image wait time expired mid-search. The macro now follows the step’s setting to skip the step, end the round, or stop. A timeout during the final check still stops the macro to prevent a misplaced click. [#11](https://github.com/vigosss/AutoMouseClicker/issues/11)
+- The app now writes `macro.log` next to the executable and records which stage timed out. If logging fails, the macro keeps running and Settings shows the error. Existing logs stay in their original folder.
+- Fixed invalid keys when editing a recording with full-width or Arabic-Indic digits. Entering `5`, `５`, or `٥` now selects the same number key. [#12](https://github.com/vigosss/AutoMouseClicker/pull/12)
+- Documented the global hotkey on the Record & Playback tab. Press F8 by default to play a selected recording or start recording when nothing is selected. Press it again to stop. [#13](https://github.com/vigosss/AutoMouseClicker/pull/13)
 
 ### v1.3.0
 

@@ -13,7 +13,7 @@
 
 一款基于 WPF + OpenCV 的 Windows 桌面自动化工具，支持自动连点、鼠标键盘录制回放、可视化宏编辑、图像识别找图点击与独立全局热键，适用于重复操作自动化和 UI 测试等场景。
 
-当前版本：**v1.3.0** · [下载最新版本](https://github.com/vigosss/AutoMouseClicker/releases/latest)
+当前版本：**v1.3.1** · [下载最新版本](https://github.com/vigosss/AutoMouseClicker/releases/latest)
 
 </div>
 
@@ -239,6 +239,13 @@ Windows 使用扩展桌面时，「全图」会搜索主屏和所有外接屏。
 ---
 
 ## 更新日志
+
+### v1.3.1
+
+- 修复找图等待到期时宏循环意外停止的问题。即使最后一次搜索尚未完成，宏也会按「未找到时」的设置跳过本步、结束本轮或停止。点击前复核超时仍会停止宏，避免误点。[#11](https://github.com/vigosss/AutoMouseClicker/issues/11)
+- 宏运行日志 `macro.log` 现在保存在 EXE 同目录，并记录超时发生在哪个阶段。日志写入失败时，宏继续执行，可在「设置」查看原因。旧日志保留在原位置。
+- 修复编辑录制按键时全角数字和阿拉伯文数字被识别为无效按键的问题。输入 `5`、`５` 或 `٥` 都对应数字键 5。[#12](https://github.com/vigosss/AutoMouseClicker/pull/12)
+- 补充「录制回放」页的全局热键说明。默认按 F8，未选中录制时开始录制，选中时开始回放，再按一次停止。[#13](https://github.com/vigosss/AutoMouseClicker/pull/13)
 
 ### v1.3.0
 

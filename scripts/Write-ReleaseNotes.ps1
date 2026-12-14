@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$ProjectDirectory,
     [Parameter(Mandatory = $true)][string]$Tag,
