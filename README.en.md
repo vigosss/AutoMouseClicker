@@ -222,7 +222,7 @@ Supported hotkeys are `F1`–`F12`, or `Ctrl` / `Alt` / `Shift` combined with a 
 
 | Key | Action |
 |---|---|
-| Configured global hotkey (`F8` by default) | Start or stop the current auto-clicker/macro mode |
+| Configured global hotkey (`F8` by default) | Start or stop auto-clicking, macro execution, recording, or playback. On the **Record & Playback** tab, the hotkey starts playback when a saved recording is selected, or starts recording when nothing is selected. |
 | `ESC` | Close or cancel capture, coordinate picker, and match-result overlays |
 
 ---
