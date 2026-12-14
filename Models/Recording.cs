@@ -48,7 +48,7 @@ public sealed class RecordedAction
 
                 System.Windows.Input.Key key;
                 if (text.Length == 1 && char.IsDigit(text[0]))
-                    key = System.Windows.Input.Key.D0 + (text[0] - '0');
+                    key = System.Windows.Input.Key.D0 + (int)char.GetNumericValue(text[0]);
                 else if (!Enum.TryParse(text, true, out key) || key == System.Windows.Input.Key.None)
                     return;
 
