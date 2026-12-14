@@ -23,12 +23,26 @@ internal static partial class Program
         tests.Add(("Recording elapsed time excludes pauses and resets before restart", RecordingSessionClock));
         tests.Add(("Recording capture count stays separate from playback progress", RecordingCaptureProgress));
         tests.Add(("Recording validation rejects empty actions and invalid playback settings", RecordingOptionValidation));
+        tests.Add(("Recording key editor accepts localized decimal digits", RecordingKeyEditorAcceptsLocalizedDigits));
         tests.Add(("Recording playback failure is visible and allows a later run", RecordingFailureRecovery));
         tests.Add(("Recording view model retains real playback progress through loops and disabled actions", RecordingRealPlaybackProgress));
         tests.Add(("Background recording progress survives completion, stop and failure dispatch ordering", RecordingBackgroundProgress));
         tests.Add(("Recording primary action finishes capture and stops finite and infinite playback safely", RecordingPrimaryAction));
         tests.Add(("Recording speed slider quantizes values and locks during playback", RecordingSpeedSlider));
         tests.Add(("Recording footer and menus render without layout jumps in both languages", RecordingPageRendering));
+    }
+
+    private static Task RecordingKeyEditorAcceptsLocalizedDigits()
+    {
+        var action = new RecordedAction { Type = RecordedActionType.KeyDown };
+        foreach (var digit in new[] { "5", "５", "٥" })
+        {
+            action.InputText = digit;
+            Equal("D5", action.KeyName);
+            Equal(0x35u, action.VirtualKey);
+        }
+
+        return Task.CompletedTask;
     }
 
     private static async Task RecordingSelectionProgress()
