@@ -333,7 +333,8 @@ namespace Ming_AutoClicker
             var dialog = new HotkeySettingsWindow(
                 viewModel.ConfiguredHotkey,
                 viewModel.ConfiguredLanguage,
-                viewModel.TryUpdateSettings)
+                viewModel.TryUpdateSettings,
+                App.RunLog)
             {
                 Owner = this
             };

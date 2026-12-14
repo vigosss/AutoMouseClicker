@@ -132,7 +132,7 @@
     <sys:String x:Key="ImageResetCenter">恢复中心</sys:String>
     <sys:String x:Key="ImageStopTest">停止测试</sys:String>
     <sys:String x:Key="ImageTimeoutLabel">最多等待（秒）</sys:String>
-    <sys:String x:Key="ImageTimeoutHint">0 表示只查一次。等待结束仍未找到，按下方设置处理。搜索或复核未完成会停止宏。</sys:String>
+    <sys:String x:Key="ImageTimeoutHint">0 表示只查一次。设定的等待时间用完时，按「未找到时」处理。点击前复核超时会停止宏。</sys:String>
     <sys:String x:Key="ImageAdvanced">高级设置</sys:String>
     <sys:String x:Key="ImageThresholdHint">默认 80%。相似度不是正确率；目标不明确时请先缩小范围或改善截图。</sys:String>
     <sys:String x:Key="ImageLegacyOffset">此步骤使用固定像素偏移。重新选择目标位置后，该位置会随目标缩放。</sys:String>
@@ -177,6 +177,9 @@
     <sys:String x:Key="MatchMethodAutomatic">自动多尺度匹配</sys:String>
     <sys:String x:Key="MatchMultipleCandidates">检测到多个候选目标。</sys:String>
     <sys:String x:Key="MatchSearchIncomplete">搜索未完成。</sys:String>
+    <sys:String x:Key="MatchWaitSearchIncomplete">找图等待时间已到，本次搜索未完成。</sys:String>
+    <sys:String x:Key="MatchCandidateLimitTitle">候选目标过多</sys:String>
+    <sys:String x:Key="MatchCandidateLimit">候选目标过多。请缩小搜索范围或更换特征更明显的模板。</sys:String>
     <sys:String x:Key="ImageScopeUnavailable">搜索范围不可用。</sys:String>
     <sys:String x:Key="ImageScopeMoved">目标窗口在截图时发生变化，请保持窗口稳定后重试。</sys:String>
     <sys:String x:Key="ImageScopeOutsideScreen">搜索范围超出可见屏幕或位于显示器之间的空隙。</sys:String>
@@ -260,5 +263,6 @@
     <sys:String x:Key="ExecutorPositionSaved">已记住「{0}」的位置 ({1}, {2})。</sys:String>
     <sys:String x:Key="ExecutorPositionMissing">本轮尚未记住「{0}」的位置。</sys:String>
     <sys:String x:Key="SettingsOpenMacroLogs">打开宏运行日志目录</sys:String>
-    <sys:String x:Key="SettingsOpenMacroLogsFailed">无法打开宏运行日志目录：{0}</sys:String>
+    <sys:String x:Key="SettingsOpenMacroLogsFailed">无法打开宏日志目录「{0}」。{1}</sys:String>
+    <sys:String x:Key="SettingsWriteMacroLogsFailed">上次在「{0}」中写入宏日志失败。{1}</sys:String>
 </ResourceDictionary>

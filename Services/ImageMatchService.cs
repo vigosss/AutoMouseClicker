@@ -15,7 +15,12 @@ namespace Ming_AutoClicker.Services;
 public enum MatchFailureReason
 {
     None, BelowThreshold, InvalidTemplate, CaptureFailed, MatchingError, Cancelled, TimedOut,
-    Ambiguous, ScopeUnavailable, UninformativeTemplate, TargetChanged
+    Ambiguous, ScopeUnavailable, UninformativeTemplate, TargetChanged, CandidateLimit
+}
+
+public enum MatchTimeoutKind
+{
+    None, WaitDeadline, SingleSearchBudget, VerificationBudget
 }
 
 public class MatchCandidate
@@ -43,6 +48,7 @@ public class MatchResult : MatchCandidate
     public long ElapsedMilliseconds { get; set; }
     public string MatchMethod { get; set; } = string.Empty;
     public MatchFailureReason FailureReason { get; set; }
+    public MatchTimeoutKind TimeoutKind { get; internal set; }
     public string ErrorMessage { get; set; } = string.Empty;
     public List<MatchCandidate> Candidates { get; set; } = new();
     public BitmapSource? Snapshot { get; set; }
@@ -84,7 +90,7 @@ public sealed class ImageMatchService : IDisposable
         TestMatch(new FindImageAction { ImagePath = templatePath, MatchThreshold = threshold });
     public MatchResult TestMatch(FindImageAction action, CancellationToken cancellationToken = default,
         Action<BitmapSource, Rectangle>? captureCompleted = null) =>
-        CaptureAndMatch(action, cancellationToken, true, null, captureCompleted);
+        CaptureAndMatch(action, new SearchBudget(MatchTimeoutMs, cancellationToken), true, captureCompleted);
     public MatchResult FindImageInRegion(string templatePath, int x, int y, int width, int height,
         double threshold = DefaultThreshold, bool adaptiveScale = false) => FindImage(new FindImageAction
         {
@@ -93,12 +99,11 @@ public sealed class ImageMatchService : IDisposable
         });
     public MatchResult FindImage(FindImageAction action, CancellationToken cancellationToken = default,
         bool includeSnapshot = false, int? budgetMs = null) =>
-        CaptureAndMatch(action, cancellationToken, includeSnapshot, budgetMs, null);
+        CaptureAndMatch(action, new SearchBudget(budgetMs ?? MatchTimeoutMs, cancellationToken), includeSnapshot, null);
 
-    private MatchResult CaptureAndMatch(FindImageAction action, CancellationToken token,
-        bool includeSnapshot, int? budgetMs, Action<BitmapSource, Rectangle>? captureCompleted)
+    private MatchResult CaptureAndMatch(FindImageAction action, SearchBudget budget,
+        bool includeSnapshot, Action<BitmapSource, Rectangle>? captureCompleted)
     {
-        var budget = new SearchBudget(budgetMs ?? MatchTimeoutMs, token);
         MatchResult result;
         BitmapSource? snapshot = null;
         var captureBounds = Rectangle.Empty;
@@ -115,7 +120,7 @@ public sealed class ImageMatchService : IDisposable
         }
         catch (ImageSearchScopeException ex) { result = Failure(MatchFailureReason.ScopeUnavailable, ex.Message); }
         catch (OperationCanceledException) { result = Failure(MatchFailureReason.Cancelled); }
-        catch (SearchBudgetExceededException) { result = Failure(MatchFailureReason.TimedOut, Text("MatchSearchIncomplete")); }
+        catch (SearchBudgetExceededException) { result = Incomplete(budget.Kind); }
         catch (Exception ex) { result = Failure(MatchFailureReason.CaptureFailed, ex.Message); }
         result.CaptureBounds = captureBounds;
         result.Snapshot = snapshot;
@@ -191,7 +196,7 @@ public sealed class ImageMatchService : IDisposable
                             (peak.Location.X + scaled.ValidBounds.X + scaled.ValidBounds.Width / 2.0) / factorX,
                             (peak.Location.Y + scaled.ValidBounds.Y + scaled.ValidBounds.Height / 2.0) / factorY,
                             scaled.ValidBounds.Width / factorX, scaled.ValidBounds.Height / factorY, pyramidFactor));
-                        if (hypotheses.Count > MaxHypotheses) throw new SearchBudgetExceededException();
+                        if (hypotheses.Count > MaxHypotheses) throw new CandidateLimitExceededException();
                     }
                 }
                 // Previous position changes order only; all locations and scales have been searched above.
@@ -242,7 +247,8 @@ public sealed class ImageMatchService : IDisposable
             return result;
         }
         catch (OperationCanceledException) { return Failure(MatchFailureReason.Cancelled); }
-        catch (SearchBudgetExceededException) { return Failure(MatchFailureReason.TimedOut, Text("MatchSearchIncomplete")); }
+        catch (SearchBudgetExceededException) { return Incomplete(budget.Kind); }
+        catch (CandidateLimitExceededException) { return Failure(MatchFailureReason.CandidateLimit, Text("MatchCandidateLimit")); }
         catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or ArgumentException or OverflowException)
         { return Failure(MatchFailureReason.InvalidTemplate, ex.Message); }
         catch (Exception ex) { Debug.WriteLine(ex); return Failure(MatchFailureReason.MatchingError, ex.Message); }
@@ -353,7 +359,7 @@ public sealed class ImageMatchService : IDisposable
             if (!double.IsFinite(maximumValue) || maximumValue < floor) break;
             if (i == maximum)
             {
-                if (requireComplete) throw new SearchBudgetExceededException();
+                if (requireComplete) throw new CandidateLimitExceededException();
                 break;
             }
             peaks.Add(new Peak(location, Math.Clamp(maximumValue, 0, 1)));
@@ -458,7 +464,8 @@ public sealed class ImageMatchService : IDisposable
     {
         var timeout = action.GetTimeoutMs(legacyTimeoutMs);
         var oneShot = timeout <= 0;
-        var budget = new SearchBudget(oneShot ? MatchTimeoutMs : timeout, cancellationToken);
+        var budget = new SearchBudget(oneShot ? MatchTimeoutMs : timeout, cancellationToken,
+            oneShot ? MatchTimeoutKind.SingleSearchBudget : MatchTimeoutKind.WaitDeadline);
         MatchResult? last = null;
         try
         {
@@ -466,7 +473,7 @@ public sealed class ImageMatchService : IDisposable
             {
                 budget.Check();
                 var iteration = Stopwatch.StartNew();
-                last = FindImage(action, cancellationToken, budgetMs: budget.RemainingMilliseconds);
+                last = CaptureAndMatch(action, budget, false, null);
                 if (last.Found && verifyBeforeReturn)
                 {
                     budget.Check();
@@ -506,12 +513,12 @@ public sealed class ImageMatchService : IDisposable
             {
                 last.WaitExpiredAfterMiss = true;
                 last.FailureReason = MatchFailureReason.TimedOut;
+                last.TimeoutKind = budget.Kind;
                 last.ErrorMessage = Text("MatchTimedOut");
             }
             else
             {
-                var stage = last?.Found == true && verifyBeforeReturn ? "MatchVerificationIncomplete" : "MatchSearchIncomplete";
-                last = Failure(MatchFailureReason.TimedOut, Text(stage));
+                last = Incomplete(last?.Found == true && verifyBeforeReturn ? MatchTimeoutKind.VerificationBudget : budget.Kind);
             }
         }
         last.ElapsedMilliseconds = budget.ElapsedMilliseconds;
@@ -529,7 +536,7 @@ public sealed class ImageMatchService : IDisposable
     private MatchResult VerifyFreshFrame(FindImageAction action, MatchResult previous,
         CancellationToken token, int budgetMs)
     {
-        var budget = new SearchBudget(budgetMs, token);
+        var budget = new SearchBudget(budgetMs, token, MatchTimeoutKind.VerificationBudget);
         var entered = false;
         try
         {
@@ -574,7 +581,8 @@ public sealed class ImageMatchService : IDisposable
             return result;
         }
         catch (OperationCanceledException) { return Failure(MatchFailureReason.Cancelled); }
-        catch (SearchBudgetExceededException) { return Failure(MatchFailureReason.TimedOut, Text("MatchVerificationIncomplete")); }
+        catch (SearchBudgetExceededException) { return Incomplete(budget.Kind); }
+        catch (CandidateLimitExceededException) { return Failure(MatchFailureReason.CandidateLimit, Text("MatchCandidateLimit")); }
         catch (ImageSearchScopeException ex) { return Failure(MatchFailureReason.ScopeUnavailable, ex.Message); }
         catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or UnauthorizedAccessException or OverflowException)
         { return Failure(MatchFailureReason.InvalidTemplate, ex.Message); }
@@ -688,6 +696,17 @@ public sealed class ImageMatchService : IDisposable
     private static string Text(string key) => LocalizationService.Current.GetString(key);
     private static MatchResult Failure(MatchFailureReason reason, string message = "") =>
         new() { FailureReason = reason, ErrorMessage = message };
+    private static MatchResult Incomplete(MatchTimeoutKind kind) => new()
+    {
+        FailureReason = MatchFailureReason.TimedOut,
+        TimeoutKind = kind,
+        ErrorMessage = Text(kind switch
+        {
+            MatchTimeoutKind.WaitDeadline => "MatchWaitSearchIncomplete",
+            MatchTimeoutKind.VerificationBudget => "MatchVerificationIncomplete",
+            _ => "MatchSearchIncomplete"
+        })
+    };
     public void Dispose()
     {
         lock (_matchLock)
@@ -719,13 +738,20 @@ public sealed class ImageMatchService : IDisposable
         public void Dispose() { foreach (var image in _levels.Values) image.Dispose(); }
     }
     private sealed class SearchBudgetExceededException : Exception { }
+    private sealed class CandidateLimitExceededException : Exception { }
     private sealed class SearchBudget
     {
         private readonly Stopwatch _watch = Stopwatch.StartNew();
         private readonly int _milliseconds;
         private readonly CancellationToken _token;
-        public SearchBudget(int milliseconds, CancellationToken token)
-        { _milliseconds = Math.Max(0, milliseconds); _token = token; }
+        public MatchTimeoutKind Kind { get; }
+        public SearchBudget(int milliseconds, CancellationToken token,
+            MatchTimeoutKind kind = MatchTimeoutKind.SingleSearchBudget)
+        {
+            _milliseconds = Math.Max(0, milliseconds);
+            _token = token;
+            Kind = kind;
+        }
         public long ElapsedMilliseconds => _watch.ElapsedMilliseconds;
         public int RemainingMilliseconds => Math.Max(0, _milliseconds - (int)Math.Min(int.MaxValue, _watch.ElapsedMilliseconds));
         public void Check()

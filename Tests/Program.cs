@@ -70,6 +70,7 @@ internal static partial class Program
             ("Invalid later action rejects macro before any input", ExecutorValidation)
         };
         AddMacroTransferTests(tests);
+        tests.Add(("Macro logs distinguish an expired image wait from a failed final check", MacroLogImageTimeouts));
         tests.Add(("Macro logs retain round, step, matching policy and stop reason after rotation", MacroLogRecordsRun));
         tests.Add(("An unavailable log directory does not interrupt macro execution", MacroLogUnwritable));
         AddEditorTests(tests);

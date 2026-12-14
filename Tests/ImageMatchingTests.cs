@@ -22,6 +22,7 @@ internal static partial class Program
         tests.Add(("Transparent padding cannot hide adjacent independent targets", ImageMaskedNeighborAmbiguity));
         tests.Add(("Low-information and missing templates fail explicitly", ImageInvalidTemplates));
         tests.Add(("Matching cancellation and budgets cannot return partial success", ImageCancellationAndBudget));
+        tests.Add(("Exceeding the image candidate limit stops a macro with an optional image step", ImageCandidateLimit));
         tests.Add(("Fresh-frame verification rejects old frames and late cancellation", ImageFreshVerification));
         tests.Add(("A changed target ends a timed wait at the failed verification", ImageWaitTargetChanged));
         tests.Add(("Fresh verification preserves the selected same-file variant and click point", ImageVerificationVariantIdentity));
@@ -199,8 +200,38 @@ internal static partial class Program
         Check(!result.Found);
         result = fixture.Matcher.MatchFrame(frame, action, budgetMs: 0);
         Equal(MatchFailureReason.TimedOut, result.FailureReason);
+        Equal(MatchTimeoutKind.SingleSearchBudget, result.TimeoutKind);
         Check(!result.Found && !result.IsOrdinaryMiss);
         return Task.CompletedTask;
+    }
+
+    private static async Task ImageCandidateLimit()
+    {
+        using var template = ImagePattern(20, 20);
+        using var frame = ImageBackground(14 * 24, 10 * 24);
+        for (var y = 0; y < frame.Height; y += 24)
+            for (var x = 0; x < frame.Width; x += 24)
+                ImagePaste(frame, template, x, y);
+
+        var source = new ImageTestFrameSource(frame, _ => { });
+        using var fixture = new ImageMatchFixture(source);
+        using var capture = new ScreenCaptureService();
+        var sender = new FakeInputSender();
+        var action = fixture.Action(template);
+        action.TimeoutMs = 5000;
+        foreach (var behavior in new[] { ImageNotFoundBehavior.SkipStep, ImageNotFoundBehavior.EndRound })
+        {
+            using var executor = new MacroExecutor(fixture.Matcher, capture, new MacroInputService(sender));
+            action.NotFoundBehavior = behavior;
+            var completion = Completion(executor);
+            Check(executor.Start(new MacroProfile { Actions = [action, new KeyPressAction()] }));
+            var result = await completion;
+            Check(!result.Success, result.Message);
+            Equal(MatchFailureReason.CandidateLimit, result.MatchResult?.FailureReason);
+            Equal(MatchTimeoutKind.None, result.MatchResult?.TimeoutKind);
+            Equal(0, sender.Positions.Count);
+            Equal(0, sender.Batches.Count);
+        }
     }
 
     private static Task ImageCacheInvalidation()
@@ -234,6 +265,7 @@ internal static partial class Program
             Equal(2, source.Captures);
             Check(!result.Found);
             Equal(MatchFailureReason.TimedOut, result.FailureReason);
+            Equal(MatchTimeoutKind.VerificationBudget, result.TimeoutKind);
             Equal(LocalizationService.Current.GetString("MatchVerificationIncomplete"), result.ErrorMessage);
             Check(!result.IsOrdinaryMiss);
         }
@@ -328,6 +360,7 @@ internal static partial class Program
             var result = await fixture.Matcher.WaitForImageAsync(action, intervalMs: 500);
             Equal(MatchFailureReason.TimedOut, result.FailureReason);
             Check(result.IsOrdinaryMiss);
+            Equal(MatchTimeoutKind.WaitDeadline, result.TimeoutKind);
             Equal(LocalizationService.Current.GetString("MatchTimedOut"), result.ErrorMessage);
         }
         source = new ImageTestFrameSource(absent, _ => Thread.Sleep(180));
@@ -338,7 +371,8 @@ internal static partial class Program
             var result = await fixture.Matcher.WaitForImageAsync(action);
             Equal(MatchFailureReason.TimedOut, result.FailureReason);
             Check(!result.IsOrdinaryMiss);
-            Equal(LocalizationService.Current.GetString("MatchSearchIncomplete"), result.ErrorMessage);
+            Equal(MatchTimeoutKind.WaitDeadline, result.TimeoutKind);
+            Equal(LocalizationService.Current.GetString("MatchWaitSearchIncomplete"), result.ErrorMessage);
         }
     }
 
@@ -362,7 +396,7 @@ internal static partial class Program
             Check(result.ElapsedMilliseconds >= timeoutMs, "The remaining wait must reach the deadline.");
         }
 
-        // If a later scan really starts and fails to finish, the prior miss cannot authorize a skip.
+        // A later unfinished scan keeps its own diagnostic even after an earlier complete miss.
         var slowerSecondCapture = new ImageTestFrameSource(absent, count => { if (count == 2) Thread.Sleep(700); });
         using (var fixture = new ImageMatchFixture(slowerSecondCapture))
         {
@@ -372,6 +406,8 @@ internal static partial class Program
             Equal(2, slowerSecondCapture.Captures);
             Equal(MatchFailureReason.TimedOut, result.FailureReason);
             Check(!result.IsOrdinaryMiss);
+            Equal(MatchTimeoutKind.WaitDeadline, result.TimeoutKind);
+            Equal(LocalizationService.Current.GetString("MatchWaitSearchIncomplete"), result.ErrorMessage);
         }
 
         using var cancellation = new CancellationTokenSource();

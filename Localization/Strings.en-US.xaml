@@ -393,7 +393,7 @@
     <sys:String x:Key="ImageResetCenter">Reset to center</sys:String>
     <sys:String x:Key="ImageStopTest">Stop test</sys:String>
     <sys:String x:Key="ImageTimeoutLabel">Wait up to (seconds)</sys:String>
-    <sys:String x:Key="ImageTimeoutHint">Use 0 for one scan. A miss follows the setting below. An unfinished scan or final check stops the macro.</sys:String>
+    <sys:String x:Key="ImageTimeoutHint">Use 0 for one scan. When the wait expires, the missing-image setting applies. A timeout during the final check stops the macro.</sys:String>
     <sys:String x:Key="ImageAdvanced">Advanced settings</sys:String>
     <sys:String x:Key="ImageThresholdHint">Default: 80%. Similarity is not accuracy. Narrow the scope or improve the template when the target is unclear.</sys:String>
     <sys:String x:Key="ImageLegacyOffset">This step uses fixed pixel offsets. Choose a new target point to make it scale with the image.</sys:String>
@@ -438,6 +438,9 @@
     <sys:String x:Key="MatchMethodAutomatic">Automatic multiscale matching</sys:String>
     <sys:String x:Key="MatchMultipleCandidates">Multiple candidate targets detected.</sys:String>
     <sys:String x:Key="MatchSearchIncomplete">The search did not finish.</sys:String>
+    <sys:String x:Key="MatchWaitSearchIncomplete">The image wait expired before this scan finished.</sys:String>
+    <sys:String x:Key="MatchCandidateLimitTitle">Too many candidates</sys:String>
+    <sys:String x:Key="MatchCandidateLimit">Too many candidate targets. Narrow the search area or use a more distinctive template.</sys:String>
     <sys:String x:Key="ImageScopeUnavailable">The search scope is unavailable.</sys:String>
     <sys:String x:Key="ImageScopeMoved">The target window changed during capture. Keep it stable and try again.</sys:String>
     <sys:String x:Key="ImageScopeOutsideScreen">The search scope is outside the visible screens or crosses a gap between monitors.</sys:String>
@@ -521,5 +524,6 @@
     <sys:String x:Key="ExecutorPositionSaved">Remembered “{0}” at ({1}, {2}).</sys:String>
     <sys:String x:Key="ExecutorPositionMissing">No position named “{0}” has been remembered in this round.</sys:String>
     <sys:String x:Key="SettingsOpenMacroLogs">Open macro log folder</sys:String>
-    <sys:String x:Key="SettingsOpenMacroLogsFailed">Could not open the macro log folder: {0}</sys:String>
+    <sys:String x:Key="SettingsOpenMacroLogsFailed">Could not open the macro log folder “{0}”. {1}</sys:String>
+    <sys:String x:Key="SettingsWriteMacroLogsFailed">The last attempt to write the macro log in “{0}” failed. {1}</sys:String>
 </ResourceDictionary>

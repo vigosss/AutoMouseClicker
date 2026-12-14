@@ -81,6 +81,9 @@
                 <Button x:Name="OpenMacroLogsButton" Content="{DynamicResource SettingsOpenMacroLogs}"
                         Style="{StaticResource BaseButton}" HorizontalAlignment="Left"
                         Margin="0,16,0,0" Click="OnOpenMacroLogsClick"/>
+                <TextBlock x:Name="MacroLogErrorText" Visibility="Collapsed"
+                           Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{StaticResource DangerBrush}"/>
             </StackPanel>
 
             <Border Grid.Row="2"

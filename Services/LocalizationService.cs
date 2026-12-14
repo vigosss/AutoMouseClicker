@@ -96,6 +96,7 @@ namespace Ming_AutoClicker.Services
                 MatchFailureReason.MatchingError => "MatchCalculationFailed",
                 MatchFailureReason.Cancelled => "MatchCancelled",
                 MatchFailureReason.TimedOut => "MatchTimedOut",
+                MatchFailureReason.CandidateLimit => "MatchCandidateLimitTitle",
                 MatchFailureReason.Ambiguous => "MatchAmbiguous",
                 MatchFailureReason.ScopeUnavailable => "MatchScopeUnavailable",
                 MatchFailureReason.UninformativeTemplate => "MatchTemplateUninformative",

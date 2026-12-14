@@ -370,7 +370,8 @@ namespace Ming_AutoClicker.Services
                     var outcome = result.Success ? MacroStepOutcome.Completed : MacroStepOutcome.Failed;
                     var detail = result.Message;
                     if (!result.Success && result.MatchResult is { } match &&
-                        (match.IsOrdinaryMiss || match.FailureReason == MatchFailureReason.TargetChanged))
+                        (match.IsOrdinaryMiss || match.FailureReason == MatchFailureReason.TargetChanged ||
+                         action is FindImageAction && match.TimeoutKind == MatchTimeoutKind.WaitDeadline))
                     {
                         var behavior = action switch
                         {

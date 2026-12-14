@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text.Json;
@@ -21,9 +22,12 @@ internal static partial class Program
         tests.Add(("Image executor clicks the verified anchor", () => ImageExecutorTargetsPoint("Click")));
         tests.Add(("Move to image positions the pointer at the verified anchor without clicking", () => ImageExecutorTargetsPoint("MoveTo")));
         tests.Add(("Disappearing targets and scope failures never click", ImageExecutorTargetChanged));
-        tests.Add(("An infinite macro skips changed and missing targets until explicitly stopped", ImageInfiniteLoopMisses));
+        tests.Add(("An infinite macro survives changed targets, misses and deadlines until explicitly stopped", ImageInfiniteLoopMisses));
         tests.Add(("Cancellation after capture prevents image clicks", ImageExecutorCancelled));
-        tests.Add(("Ordinary single-search misses and waiting timeouts follow all three policies", ImageMissPolicies));
+        tests.Add(("Single-search misses and completed or incomplete waits follow all three policies", ImageMissPolicies));
+        tests.Add(("Single-search and verification limits still stop optional image steps", ImageTechnicalTimeoutStops));
+        foreach (var count in new[] { 99, 999 })
+            tests.Add(($"Optional image search deadlines allow all {count} rounds to finish", () => ImageDeadlineLoops(count)));
         tests.Add(("A target that appears while waiting still gets clicked", ImageAppearsWhileWaiting));
         tests.Add(("Ending a round in a called macro uses the root loop count", ImageEndsRootRound));
         tests.Add(("Final rounds skip the interval and stopping an interval sends no more input", ImageRoundInterval));
@@ -198,11 +202,13 @@ internal static partial class Program
     private static async Task ImageInfiniteLoopMisses()
     {
         using var fixture = new ImageExecutionFixture();
+        fixture.Action.TimeoutMs = 1000;
         fixture.Action.NotFoundBehavior = ImageNotFoundBehavior.SkipStep;
+        fixture.Executor.FindImageIntervalMs = 5000;
         fixture.Frames.OnCapture = () =>
         {
-            if (fixture.Frames.Captures == 1) fixture.Frames.ShowTarget = false;
-            if (fixture.Frames.Captures == 3) fixture.Frames.ShowTarget = true;
+            if (fixture.Executor.CompletedLoopCount == 0) fixture.Frames.ShowTarget = false;
+            if (fixture.Executor.CompletedLoopCount == 2) Thread.Sleep(1050);
         };
         var outcomes = new List<MacroStepOutcome>();
         fixture.Executor.ActionExecuted += (_, step) =>
@@ -211,7 +217,8 @@ internal static partial class Program
         };
         fixture.Executor.ActionStarted += (_, _) =>
         {
-            if (fixture.Executor.CompletedLoopCount == 3) fixture.Executor.Stop();
+            if (fixture.Executor.CompletedLoopCount == 4) fixture.Executor.Stop();
+            else if (fixture.Executor.CompletedLoopCount >= 2) fixture.Frames.ShowTarget = true;
         };
 
         var stopped = await fixture.Run(new MacroProfile
@@ -219,10 +226,13 @@ internal static partial class Program
             Actions = [fixture.Action, new KeyPressAction()], LoopEnabled = true, LoopCount = 0, LoopIntervalMs = 0
         }).WaitAsync(TimeSpan.FromSeconds(10));
         Equal(LocalizationService.Current.GetString("ExecutorCancelled"), stopped.Message);
-        Equal(3, fixture.Executor.CompletedLoopCount);
-        Sequence(new[] { MacroStepOutcome.Skipped, MacroStepOutcome.Skipped, MacroStepOutcome.Completed }, outcomes);
+        Check(stopped.WasCancelled);
+        Equal(4, fixture.Executor.CompletedLoopCount);
+        Sequence(new[] { MacroStepOutcome.Skipped, MacroStepOutcome.Skipped, MacroStepOutcome.Skipped,
+            MacroStepOutcome.Completed }, outcomes);
         Equal(1, fixture.Sender.Positions.Count);
-        Sequence(new[] { Win32Api.INPUT_KEYBOARD, Win32Api.INPUT_KEYBOARD, Win32Api.INPUT_MOUSE, Win32Api.INPUT_KEYBOARD },
+        Sequence(new[] { Win32Api.INPUT_KEYBOARD, Win32Api.INPUT_KEYBOARD, Win32Api.INPUT_KEYBOARD,
+                Win32Api.INPUT_MOUSE, Win32Api.INPUT_KEYBOARD },
             fixture.Sender.Batches.SelectMany(batch => batch)
                 .Where(input => input.type == Win32Api.INPUT_MOUSE
                     ? input.U.mi.dwFlags == Win32Api.MOUSEEVENTF_LEFTDOWN : !IsKeyUp(input))
@@ -232,21 +242,27 @@ internal static partial class Program
     private static async Task ImageExecutorCancelled()
     {
         using var fixture = new ImageExecutionFixture();
-        fixture.Frames.OnCapture = () => fixture.Executor.Stop();
+        fixture.Action.TimeoutMs = 25;
+        fixture.Frames.OnCapture = () => { Thread.Sleep(40); fixture.Executor.Stop(); };
         fixture.Action.NotFoundBehavior = ImageNotFoundBehavior.SkipStep;
-        Check(!(await fixture.Run(new MacroProfile { Actions = [fixture.Action, new KeyPressAction()] })).Success);
+        var stopped = await fixture.Run(new MacroProfile { Actions = [fixture.Action, new KeyPressAction()] });
+        Check(stopped.WasCancelled && !stopped.Success);
         Equal(0, fixture.Sender.Batches.Count);
         Equal(0, fixture.Sender.Positions.Count);
     }
 
     private static async Task ImageMissPolicies()
     {
-        foreach (var timeout in new[] { 0, 500 })
+        foreach (var (timeout, slowFrame) in new[] { (0, 0), (500, 0), (25, 1), (500, 2) })
         foreach (var behavior in Enum.GetValues<ImageNotFoundBehavior>())
         {
             using var fixture = new ImageExecutionFixture();
             fixture.Frames.ShowTarget = false;
-            fixture.Executor.FindImageIntervalMs = 5000;
+            if (slowFrame != 0) fixture.Frames.OnCapture = () =>
+            {
+                if (fixture.Frames.Captures == slowFrame) Thread.Sleep(timeout + 20);
+            };
+            fixture.Executor.FindImageIntervalMs = slowFrame == 2 ? 1 : 5000;
             fixture.Action.TimeoutMs = timeout;
             fixture.Action.NotFoundBehavior = behavior;
             var steps = new List<MacroExecutionEventArgs>();
@@ -254,6 +270,9 @@ internal static partial class Program
             var result = await fixture.Run(new MacroProfile { Actions = [fixture.Action, new KeyPressAction()] });
             var image = steps.Single(step => step.Action is FindImageAction && step.Outcome != MacroStepOutcome.Started);
             Equal(timeout == 0 ? MatchFailureReason.BelowThreshold : MatchFailureReason.TimedOut, image.MatchResult?.FailureReason);
+            Equal(timeout == 0 ? MatchTimeoutKind.None : MatchTimeoutKind.WaitDeadline, image.MatchResult?.TimeoutKind);
+            Equal(slowFrame == 0, image.MatchResult!.IsOrdinaryMiss);
+            if (slowFrame != 0) Equal(slowFrame, fixture.Frames.Captures);
             Equal(behavior switch
             {
                 ImageNotFoundBehavior.SkipStep => MacroStepOutcome.Skipped,
@@ -266,6 +285,63 @@ internal static partial class Program
             if (behavior == ImageNotFoundBehavior.SkipStep)
                 Equal(Win32Api.INPUT_KEYBOARD, fixture.Sender.Batches.Single()[0].type);
         }
+    }
+
+    private static async Task ImageTechnicalTimeoutStops()
+    {
+        foreach (var kind in new[] { MatchTimeoutKind.SingleSearchBudget, MatchTimeoutKind.VerificationBudget })
+        foreach (var behavior in new[] { ImageNotFoundBehavior.SkipStep, ImageNotFoundBehavior.EndRound })
+        {
+            using var fixture = new ImageExecutionFixture();
+            fixture.Action.NotFoundBehavior = behavior;
+            if (kind == MatchTimeoutKind.SingleSearchBudget)
+            {
+                fixture.Matcher.MatchTimeoutMs = 25;
+                fixture.Frames.OnCapture = () => Thread.Sleep(40);
+            }
+            else
+            {
+                fixture.Action.TimeoutMs = 5000;
+                fixture.Frames.OnCapture = () => { if (fixture.Frames.Captures == 2) Thread.Sleep(350); };
+            }
+            var result = await fixture.Run(new MacroProfile { Actions = [fixture.Action, new KeyPressAction()] });
+            Check(!result.Success && !result.WasCancelled, result.Message);
+            Equal(kind, result.MatchResult?.TimeoutKind);
+            Equal(0, fixture.Sender.Positions.Count);
+            Equal(0, fixture.Sender.Batches.Count);
+        }
+    }
+
+    private static async Task ImageDeadlineLoops(int count)
+    {
+        using var fixture = new ImageExecutionFixture();
+        fixture.Action.TimeoutMs = 1;
+        fixture.Action.NotFoundBehavior = ImageNotFoundBehavior.SkipStep;
+        fixture.Frames.OnCapture = () =>
+        {
+            // A sub-tick fake capture keeps even the 999-round run within the runner's timeout.
+            var started = Stopwatch.GetTimestamp();
+            while (Stopwatch.GetElapsedTime(started).TotalMilliseconds < 2) Thread.Yield();
+        };
+        var skipped = new List<int>();
+        var waits = new List<int>();
+        fixture.Executor.ActionExecuted += (_, step) =>
+        {
+            if (step.Outcome == MacroStepOutcome.Skipped && step.MatchResult?.TimeoutKind == MatchTimeoutKind.WaitDeadline)
+                skipped.Add(step.RoundNumber);
+            if (step.Outcome == MacroStepOutcome.Completed && step.Action is WaitAction)
+                waits.Add(step.RoundNumber);
+        };
+        var result = await fixture.Run(new MacroProfile
+        {
+            Actions = [fixture.Action, new WaitAction { WaitSeconds = 0 }], LoopEnabled = true, LoopCount = count, LoopIntervalMs = 0
+        });
+        Check(result.Success, result.Message);
+        Equal(count, fixture.Executor.CompletedLoopCount);
+        Sequence(Enumerable.Range(1, count), skipped);
+        Sequence(skipped, waits);
+        Equal(0, fixture.Sender.Positions.Count);
+        Equal(0, fixture.Sender.Batches.Count);
     }
 
     private static async Task ImageAppearsWhileWaiting()

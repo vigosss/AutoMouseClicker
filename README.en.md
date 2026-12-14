@@ -165,7 +165,7 @@ Place new views in their feature folder and reusable cross-feature windows in `S
 
 Coordinate, image, and color click steps support **Button hold time (ms)**. The default of `0` releases the button immediately. If an emulator misses clicks, try `100` on the affected step and adjust it based on the response.
 
-If a macro stops early, open **Settings → Open macro log folder** in the main window. The log records the round, step, selected policy, outcome, duration, and failure reason.
+If a macro stops early, open **Settings → Open macro log folder** in the main window. The app writes `macro.log` next to its executable and records each step’s round, selected policy, outcome, duration, and failure reason. Each log is limited to 1 MiB. The previous file is kept alongside it as `macro.previous.log`. Logs from version 1.3.0 are still in `%LOCALAPPDATA%\Ming-AutoClicker\logs`.
 
 ### Run Another Macro
 
@@ -210,7 +210,9 @@ To keep clicking a green button until it disappears, loop a macro containing one
 | Edit template | Select the target position, mark ignored areas, reset to center, or clear ignored areas |
 | Alternate appearances | Additional templates for the same step, each with its own anchor and ignored areas |
 
-To dismiss an optional popup, set the wait to 0 and choose **Skip this step**. If an image or color target disappears or moves during the final check, the macro discards the old coordinates and follows the step’s missing-target setting. **End this round** counts the round toward the main macro’s loop limit. The last or only round ends immediately. Invalid templates, capture failures, incomplete searches, and ambiguous matches stop execution and report the cause.
+For example, with a 12-second image wait and **Skip this step**, the macro skips the click and continues if the search is still running when the wait expires. **End this round** counts the round toward the main macro’s loop limit. The last or only round ends immediately. To check for an optional popup just once, set the wait to 0.
+
+If an image or color target disappears or moves during the final check, the macro discards the old coordinates and follows the step’s missing-target setting. An unfinished one-shot image scan, a timeout during the final check, an invalid template, a capture failure, too many candidates, or an ambiguous match stops the macro and reports the cause.
 
 Legacy macros retain their waiting behavior and fixed-pixel X/Y offsets until a new click anchor is selected. Both legacy `AdaptiveScale` values now use automatic matching. An unavailable explicit scope never falls back to other windows. Window matching requires visible, non-minimized, unobscured content. Uniform scaling is supported; arbitrary rotation, nonuniform stretching, and layout changes are not guaranteed to match.
 

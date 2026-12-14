@@ -135,7 +135,7 @@ public partial class MatchResultWindow : Window
             StatusDescription.Text += "\n" + loc.GetString("MatchPreviewNoSnapshot");
 
         HelpActions.Visibility = _matchResult.Found ? Visibility.Collapsed : Visibility.Visible;
-        ScopeHelpButton.Visibility = _matchResult.FailureReason is MatchFailureReason.Ambiguous or
+        ScopeHelpButton.Visibility = _matchResult.FailureReason is MatchFailureReason.Ambiguous or MatchFailureReason.CandidateLimit or
             MatchFailureReason.ScopeUnavailable ? Visibility.Visible : Visibility.Collapsed;
         AlternateHelpButton.Visibility = _matchResult.FailureReason is MatchFailureReason.BelowThreshold or
             MatchFailureReason.TimedOut or MatchFailureReason.TargetChanged ? Visibility.Visible : Visibility.Collapsed;

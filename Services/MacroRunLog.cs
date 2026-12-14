@@ -19,11 +19,12 @@ public sealed class MacroRunLog : IDisposable
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static string DefaultDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ming-AutoClicker", "logs");
+    public static string DefaultDirectory => AppContext.BaseDirectory;
+    public string DirectoryPath { get; }
+    public string? LastWriteError => Volatile.Read(ref _lastWriteError);
 
     private readonly MacroExecutor _executor;
-    private readonly string _directory;
+    private string? _lastWriteError;
     private readonly Channel<Entry> _entries;
     private readonly Task _writer;
     private long _dropped;
@@ -32,7 +33,7 @@ public sealed class MacroRunLog : IDisposable
     public MacroRunLog(MacroExecutor executor, string directory)
     {
         _executor = executor;
-        _directory = directory;
+        DirectoryPath = Path.GetFullPath(directory);
         _entries = Channel.CreateBounded<Entry>(new BoundedChannelOptions(512)
         {
             SingleReader = true,
@@ -46,7 +47,7 @@ public sealed class MacroRunLog : IDisposable
 
     private sealed record Entry(string Event, string Macro, int? Round = null, int? Step = null,
         string? Action = null, string? Policy = null, string? Outcome = null, string? Reason = null,
-        string? Detail = null, long? ElapsedMs = null, int? LoopCount = null)
+        string? Detail = null, long? ElapsedMs = null, int? LoopCount = null, string? TimeoutKind = null)
     {
         public DateTimeOffset Time { get; } = DateTimeOffset.Now;
         public long? DroppedEntries { get; set; }
@@ -73,12 +74,16 @@ public sealed class MacroRunLog : IDisposable
     private void OnActionExecuted(object? sender, MacroExecutionEventArgs e)
     {
         var match = e.MatchResult;
+        var timeoutKind = GetTimeoutKind(match);
         _entries.Writer.TryWrite(new Entry("StepFinished", Clip(e.MacroPath), e.RoundNumber, e.ActionIndex + 1,
             e.Action?.Type.ToString(), Policy(e.Action), e.Outcome.ToString(),
             match is { Found: false } ? match.FailureReason.ToString() : null,
-            e.Outcome == MacroStepOutcome.Failed ? Clip(e.Message) : null,
-            (long)Stopwatch.GetElapsedTime(e.StartedTimestamp).TotalMilliseconds));
+            e.Outcome == MacroStepOutcome.Failed || timeoutKind != null ? Clip(e.Message) : null,
+            (long)Stopwatch.GetElapsedTime(e.StartedTimestamp).TotalMilliseconds, TimeoutKind: timeoutKind));
     }
+
+    private static string? GetTimeoutKind(MatchResult? match) =>
+        match is { TimeoutKind: not MatchTimeoutKind.None } ? match.TimeoutKind.ToString() : null;
 
     private void OnExecutionCompleted(object? sender, MacroExecutionEventArgs e)
     {
@@ -88,13 +93,14 @@ public sealed class MacroRunLog : IDisposable
             e.Action == null ? null : e.ActionIndex + 1, e.Action?.Type.ToString(), Policy(e.Action),
             e.WasCancelled ? "Cancelled" : e.Outcome.ToString(),
             e.WasCancelled ? "StopRequested" : !e.Success ? e.MatchResult?.FailureReason.ToString() : null,
-            Clip(e.Message), started == 0 ? null : (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+            Clip(e.Message), started == 0 ? null : (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            TimeoutKind: !e.Success && !e.WasCancelled ? GetTimeoutKind(e.MatchResult) : null));
     }
 
     private async Task WriteAsync()
     {
-        var current = Path.Combine(_directory, "macro.log");
-        var previous = Path.Combine(_directory, "macro.previous.log");
+        var current = Path.Combine(DirectoryPath, "macro.log");
+        var previous = Path.Combine(DirectoryPath, "macro.previous.log");
         FileStream? stream = null;
         long retryAfter = 0;
         try
@@ -113,7 +119,7 @@ public sealed class MacroRunLog : IDisposable
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(entry, JsonOptions);
                     if (stream == null)
                     {
-                        Directory.CreateDirectory(_directory);
+                        Directory.CreateDirectory(DirectoryPath);
                         stream = new FileStream(current, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
                     }
                     if (stream.Length + bytes.Length + 1 > MaxFileBytes)
@@ -126,14 +132,15 @@ public sealed class MacroRunLog : IDisposable
                     stream.Write(bytes);
                     stream.WriteByte((byte)'\n');
                     if (!_entries.Reader.TryPeek(out _) || entry.Event == "RunFinished") stream.Flush();
+                    Volatile.Write(ref _lastWriteError, null);
                 }
                 catch (Exception ex) when (IsFileError(ex))
                 {
-                    Debug.WriteLine($"Macro log: {ex.Message}");
                     CloseStream(stream);
                     stream = null;
                     Interlocked.Add(ref _dropped, dropped + 1);
                     retryAfter = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
+                    RecordWriteError(ex);
                 }
             }
         }
@@ -143,10 +150,16 @@ public sealed class MacroRunLog : IDisposable
     private static bool IsFileError(Exception ex) => ex is IOException or UnauthorizedAccessException
         or System.Security.SecurityException;
 
-    private static void CloseStream(FileStream? stream)
+    private void CloseStream(FileStream? stream)
     {
         try { stream?.Dispose(); }
-        catch (Exception ex) when (IsFileError(ex)) { Debug.WriteLine($"Macro log: {ex.Message}"); }
+        catch (Exception ex) when (IsFileError(ex)) { RecordWriteError(ex); }
+    }
+
+    private void RecordWriteError(Exception ex)
+    {
+        Volatile.Write(ref _lastWriteError, ex.Message);
+        Debug.WriteLine($"Macro log: {ex.Message}");
     }
 
     public void Dispose()

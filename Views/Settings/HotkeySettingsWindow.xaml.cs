@@ -13,6 +13,7 @@ namespace Ming_AutoClicker.Views.Settings
     {
         private readonly Func<HotkeyGesture, AppLanguage, HotkeyRegistrationResult> _save;
         private readonly AppLanguage _originalLanguage;
+        private readonly MacroRunLog? _runLog;
         private HotkeyGesture _candidate;
         private AppLanguage _candidateLanguage;
         private bool _initializing = true;
@@ -21,13 +22,15 @@ namespace Ming_AutoClicker.Views.Settings
         public HotkeySettingsWindow(
             HotkeyGesture currentGesture,
             AppLanguage currentLanguage,
-            Func<HotkeyGesture, AppLanguage, HotkeyRegistrationResult> save)
+            Func<HotkeyGesture, AppLanguage, HotkeyRegistrationResult> save,
+            MacroRunLog? runLog = null)
         {
             InitializeComponent();
             _candidate = currentGesture?.Clone() ?? HotkeyGesture.Default;
             _originalLanguage = currentLanguage;
             _candidateLanguage = currentLanguage;
             _save = save ?? throw new ArgumentNullException(nameof(save));
+            _runLog = runLog;
             LanguageComboBox.SelectedIndex = currentLanguage switch
             {
                 AppLanguage.SimplifiedChinese => 1,
@@ -36,6 +39,7 @@ namespace Ming_AutoClicker.Views.Settings
             };
             _initializing = false;
             UpdateCandidateDisplay();
+            ShowLogError("SettingsWriteMacroLogsFailed", _runLog?.LastWriteError);
 
             Loaded += (_, _) => HotkeyInput.Focus();
         }
@@ -112,16 +116,25 @@ namespace Ming_AutoClicker.Views.Settings
 
         private void OnOpenMacroLogsClick(object sender, RoutedEventArgs e)
         {
+            var directory = _runLog?.DirectoryPath ?? MacroRunLog.DefaultDirectory;
             try
             {
-                var directory = Directory.CreateDirectory(MacroRunLog.DefaultDirectory);
-                using var process = Process.Start(new ProcessStartInfo(directory.FullName) { UseShellExecute = true });
+                ShowLogError("SettingsWriteMacroLogsFailed", _runLog?.LastWriteError);
+                var folder = Directory.CreateDirectory(directory);
+                using var process = Process.Start(new ProcessStartInfo(folder.FullName) { UseShellExecute = true });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
                 System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException)
             {
-                ValidationText.Text = LocalizationService.Current.Format("SettingsOpenMacroLogsFailed", ex.Message);
+                ShowLogError("SettingsOpenMacroLogsFailed", ex.Message);
             }
+        }
+
+        private void ShowLogError(string resourceKey, string? error)
+        {
+            MacroLogErrorText.Text = error == null ? string.Empty : LocalizationService.Current.Format(
+                resourceKey, _runLog?.DirectoryPath ?? MacroRunLog.DefaultDirectory, error);
+            MacroLogErrorText.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
@@ -137,6 +150,7 @@ namespace Ming_AutoClicker.Views.Settings
             _candidateLanguage = language;
             LocalizationService.Current.ApplyLanguage(language);
             UpdateCandidateDisplay();
+            ShowLogError("SettingsWriteMacroLogsFailed", _runLog?.LastWriteError);
         }
 
         private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
