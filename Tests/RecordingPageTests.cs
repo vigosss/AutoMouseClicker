@@ -34,12 +34,22 @@ internal static partial class Program
 
     private static Task RecordingKeyEditorAcceptsLocalizedDigits()
     {
-        var action = new RecordedAction { Type = RecordedActionType.KeyDown };
-        foreach (var digit in new[] { "5", "５", "٥" })
+        foreach (var type in new[] { RecordedActionType.KeyDown, RecordedActionType.KeyUp })
+        foreach (var digits in new[] { "0123456789", "０１２３４５６７８９", "٠١٢٣٤٥٦٧٨٩" })
+        for (var value = 0; value < digits.Length; value++)
         {
-            action.InputText = digit;
-            Equal("D5", action.KeyName);
-            Equal(0x35u, action.VirtualKey);
+            // Start each edit with a different key so an ignored input cannot pass.
+            var action = new RecordedAction
+            {
+                Type = type, KeyName = "RightCtrl", VirtualKey = 0xA3, ScanCode = 0x1D, IsExtendedKey = true
+            };
+            action.InputText = digits[value].ToString();
+
+            Equal($"D{value}", action.KeyName);
+            Equal(0x30u + (uint)value, action.VirtualKey);
+            Equal(0u, action.ScanCode);
+            Check(!action.IsExtendedKey);
+            Equal(type, action.Type);
         }
 
         return Task.CompletedTask;
