@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Ming_AutoClicker.Helpers;
@@ -42,8 +41,7 @@ public partial class MacroEditorViewModel
     private void AddFindColorAction()
     {
         var action = new FindColorAction { Order = Actions.Count };
-        Actions.Add(action);
-        SelectedAction = action;
+        InsertNodes([action], InsertAt);
         StatusMessage = LocalizationService.Current.GetString("EditorAddedFindColor");
     }
 
@@ -166,9 +164,7 @@ public partial class MacroEditorViewModel
     public bool UsesFixedClickPosition => MouseClickAction?.PositionSource == ClickPositionSource.Fixed;
     public bool UsesVariableClickPosition => MouseClickAction?.PositionSource == ClickPositionSource.Variable;
 
-    private IEnumerable<string> EarlierPositionNames => Actions.TakeWhile(action => action != MouseClickAction)
-        .OfType<FindColorAction>().Where(action => action.Operation == ColorOperation.SavePosition)
-        .Select(action => action.VariableName).Where(name => !string.IsNullOrWhiteSpace(name));
+    private IEnumerable<string> EarlierPositionNames => Variables.Where(v => v.Position).Select(v => v.Reference);
     public bool NeedsClickVariableHint => MouseClickAction != null && !EarlierPositionNames.Any();
     public IEnumerable<string> AvailablePositionVariables
     {
@@ -305,7 +301,6 @@ public partial class MacroEditorViewModel
         using var cancellation = new CancellationTokenSource();
         _matchTestCancellation = cancellation;
         _isTestingMatch = true;
-        OnPropertyChanged(nameof(IsTestingMatch));
         UpdateActionCommands();
         StatusMessage = LocalizationService.Current.GetString("EditorTestingMatch");
         try
@@ -330,7 +325,6 @@ public partial class MacroEditorViewModel
         {
             _matchTestCancellation = null;
             _isTestingMatch = false;
-            OnPropertyChanged(nameof(IsTestingMatch));
             UpdateActionCommands();
         }
     }

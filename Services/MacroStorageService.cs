@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,6 +12,8 @@ namespace Ming_AutoClicker.Services
     {
         private readonly string _dataDirectory;
         private readonly JsonSerializerOptions _jsonOptions;
+
+        public string DataDirectory => _dataDirectory;
 
         // Until a complete load succeeds, the in-memory list cannot prove that a
         // screenshot is orphaned: an unreadable macro may still reference it.
@@ -33,6 +33,8 @@ namespace Ming_AutoClicker.Services
             // JSON 序列化选项
             _jsonOptions = new JsonSerializerOptions
             {
+                AllowDuplicateProperties = false,
+                MaxDepth = 128,
                 WriteIndented = true,
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
             };
@@ -51,11 +53,23 @@ namespace Ming_AutoClicker.Services
             if (profile == null)
                 throw new ArgumentNullException(nameof(profile));
 
-            // 生成文件名（使用名称的合法版本）
+            CheckStructure(profile);
             var fileName = GetSafeFileName(profile.Name, profile.Id);
             var filePath = Path.Combine(_dataDirectory, fileName);
+            profile.SchemaVersion = MacroProfile.CurrentSchemaVersion;
+            WriteProfile(profile, filePath);
+            CleanupOldFiles(profile.Id, fileName);
+            return filePath;
+        }
 
-            // 序列化
+        private static void CheckStructure(MacroProfile profile)
+        {
+            if (!MacroTreeValidator.TryValidateStructure(profile, out var error))
+                throw new InvalidDataException(error);
+        }
+
+        private void WriteProfile(MacroProfile profile, string filePath, string? backupPath = null)
+        {
             var json = JsonSerializer.Serialize(profile, _jsonOptions);
 
             // 原子写入：先在同一目录完整写入临时文件并刷盘，再替换目标文件。
@@ -71,18 +85,22 @@ namespace Ming_AutoClicker.Services
                     stream.Flush(flushToDisk: true);
                 }
 
-                File.Move(tempFile, filePath, overwrite: true);
-
-                // 新文件确认落盘后再清理重命名前的旧文件。
-                CleanupOldFiles(profile.Id, fileName);
+                if (backupPath != null)
+                {
+                    // The original stays in place until the new copy has passed a full round trip.
+                    var readBack = JsonSerializer.Deserialize<MacroProfile>(File.ReadAllText(tempFile), _jsonOptions);
+                    if (readBack == null || JsonSerializer.Serialize(readBack, _jsonOptions) != json)
+                        throw new InvalidDataException(LocalizationService.Current.Format("MacroFileInvalid", filePath));
+                    CheckStructure(readBack);
+                    File.Replace(tempFile, filePath, backupPath);
+                }
+                else File.Move(tempFile, filePath, overwrite: true);
             }
             catch
             {
                 try { File.Delete(tempFile); } catch { /* 忽略清理失败 */ }
                 throw;
             }
-
-            return filePath;
         }
 
         /// <summary>
@@ -92,11 +110,12 @@ namespace Ming_AutoClicker.Services
         {
             try
             {
-                var files = Directory.GetFiles(_dataDirectory, $"*{profileId}.json");
+                var files = Directory.GetFiles(_dataDirectory, $"*_{profileId}.json");
                 foreach (var file in files)
                 {
                     var name = Path.GetFileName(file);
-                    if (name != currentFileName)
+                    if (!name.Equals(currentFileName, StringComparison.OrdinalIgnoreCase) &&
+                        Load(file).Id == profileId)
                     {
                         // 文件名不一致，说明宏被重命名了，删除旧文件
                         File.Delete(file);
@@ -120,13 +139,29 @@ namespace Ming_AutoClicker.Services
                 throw new FileNotFoundException(
                     LocalizationService.Current.Format("MacroFileNotFound", filePath));
 
-            var json = File.ReadAllText(filePath);
-            var profile = JsonSerializer.Deserialize<MacroProfile>(json, _jsonOptions);
-            
-            if (profile == null)
-                throw new InvalidOperationException(
+            using var document = JsonDocument.Parse(File.ReadAllText(filePath),
+                new JsonDocumentOptions { MaxDepth = _jsonOptions.MaxDepth });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("Actions", out _) ||
+                !root.TryGetProperty("Id", out _))
+                throw new InvalidDataException(
                     LocalizationService.Current.Format("MacroFileInvalid", filePath));
-
+            var profile = root.Deserialize<MacroProfile>(_jsonOptions)!;
+            CheckStructure(profile);
+            if (!root.TryGetProperty("SchemaVersion", out _) || profile.SchemaVersion == 1)
+            {
+                // Old action lists already have the desired root order. Property initializers
+                // allocate IDs for the legacy nodes and leave the old click/miss policies intact.
+                profile.SchemaVersion = MacroProfile.CurrentSchemaVersion;
+                var path = Path.GetFullPath(filePath);
+                if (string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(Path.GetFullPath(_dataDirectory)),
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    var backups = Directory.CreateDirectory(Path.Combine(_dataDirectory, "Backups"));
+                    var backup = Path.Combine(backups.FullName, $"{Path.GetFileNameWithoutExtension(path)}.{Guid.NewGuid():N}.v1.json");
+                    WriteProfile(profile, path, backup);
+                }
+            }
             return profile;
         }
 
@@ -263,18 +298,6 @@ namespace Ming_AutoClicker.Services
         }
 
         /// <summary>
-        /// 检查宏名称是否已存在
-        /// </summary>
-        /// <param name="name">宏名称</param>
-        /// <param name="excludeId">排除的 ID（用于编辑时检查）</param>
-        /// <returns>是否存在同名宏</returns>
-        public bool NameExists(string name, string? excludeId = null)
-        {
-            var profiles = LoadAll();
-            return profiles.Exists(p => p.Name == name && p.Id != excludeId);
-        }
-
-        /// <summary>
         /// 生成合法的文件名
         /// </summary>
         private string GetSafeFileName(string name, string id)
@@ -336,6 +359,13 @@ namespace Ming_AutoClicker.Services
                 return JsonSerializer.Deserialize<KeyPressAction>(root.GetRawText(), options)!;
             if (string.Equals(typeString, "ExecuteMacro", StringComparison.OrdinalIgnoreCase))
                 return JsonSerializer.Deserialize<ExecuteMacroAction>(root.GetRawText(), options)!;
+            if (string.Equals(typeString, "Flow", StringComparison.OrdinalIgnoreCase))
+            {
+                var action = root.Deserialize<FlowAction>(options)!;
+                if (!root.TryGetProperty("Kind", out _) || !Enum.IsDefined(action.Kind))
+                    throw new JsonException(LocalizationService.Current.GetString("NodeInvalidKind"));
+                return action;
+            }
 
             throw new JsonException(LocalizationService.Current.Format("ActionUnknownType", typeString));
         }

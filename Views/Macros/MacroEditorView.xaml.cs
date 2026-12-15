@@ -1,4 +1,3 @@
-using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,9 +26,21 @@ namespace Ming_AutoClicker.Views.Macros
             InitializeComponent();
 
             DataContextChanged += OnDataContextChanged;
+            SizeChanged += (_, _) =>
+            {
+                ResizeLibrary();
+                UpdateConsoleHeight();
+            };
+            PreviewKeyDown += OnEditorKey;
         }
 
-        private void OnAddActionClick(object sender, RoutedEventArgs e) => OpenAddActionMenu();
+        private void OnAddActionClick(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel == null) return;
+            _viewModel.LibraryOpen = true;
+            LibrarySearch.Focus();
+            LibrarySearch.SelectAll();
+        }
 
         private void OnImagePointSelected(object sender, ImagePointSelectedEventArgs e) =>
             _viewModel?.SetImageClickPoint(e.Point);
@@ -56,6 +67,7 @@ namespace Ming_AutoClicker.Views.Macros
             {
                 _viewModel.SaveCompleted -= OnSaveCompleted;
                 _viewModel.CancelCompleted -= OnCancelCompleted;
+                _viewModel.PropertyChanged -= OnEditorUpdated;
             }
 
             _viewModel = e.NewValue as MacroEditorViewModel;
@@ -65,6 +77,9 @@ namespace Ming_AutoClicker.Views.Macros
             {
                 _viewModel.SaveCompleted += OnSaveCompleted;
                 _viewModel.CancelCompleted += OnCancelCompleted;
+                _viewModel.PropertyChanged += OnEditorUpdated;
+                ResizeLibrary();
+                SyncSelectedRow();
             }
         }
 

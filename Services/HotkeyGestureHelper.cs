@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Ming_AutoClicker.Models;
 
 namespace Ming_AutoClicker.Services

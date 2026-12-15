@@ -86,7 +86,7 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/v')
       shell: pwsh
       run: |
-        $publishDir = "bin/Release/net10.0-windows/win-x64/publish"
+        $publishDir = "bin/Release/net10.0-windows10.0.19041.0/win-x64/publish"
         $required = @("Ming-AutoClicker.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "SOURCE_INFORMATION.md", "BUILD_INFO.json", "Assets/Fonts/OFL.txt")
         $required += Get-ChildItem -Path "licenses", "Assets/Fonts/LICENSES" -Recurse -File |
           ForEach-Object { [IO.Path]::GetRelativePath($env:GITHUB_WORKSPACE, $_.FullName) }
@@ -116,7 +116,7 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/v')
       shell: pwsh
       run: |
-        $publishDir = "bin/Release/net10.0-windows/win-x64/publish"
+        $publishDir = "bin/Release/net10.0-windows10.0.19041.0/win-x64/publish"
         $version = "${{ steps.version.outputs.VERSION }}"
         $zipName = "Ming-AutoClicker-${version}.zip"
         Compress-Archive -Path "${publishDir}/*" -DestinationPath $zipName

@@ -35,20 +35,26 @@ public static class MacroHotkeyValidator
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(registeredHotkeys);
 
-        for (var index = 0; index < profile.Actions.Count; index++)
+        var indexes = MacroTree.Flatten(profile.Actions).Select((node, index) => (node, index))
+            .ToDictionary(item => item.node, item => item.index);
+        foreach (var keyPress in MacroTree.EnabledNodes(profile.Actions))
         {
-            if (profile.Actions[index] is not KeyPressAction keyPress)
-                continue;
-
             if (FindConflict(keyPress, registeredHotkeys) is { } hotkey)
-                return new MacroHotkeyConflict(index, hotkey);
+                return new MacroHotkeyConflict(indexes[keyPress], hotkey);
         }
 
         return null;
     }
 
-    public static RegisteredHotkey? FindConflict(KeyPressAction keyPress, IReadOnlyList<RegisteredHotkey> registeredHotkeys)
+    public static RegisteredHotkey? FindConflict(MacroAction action, IReadOnlyList<RegisteredHotkey> registeredHotkeys)
     {
+        var keyPress = action switch
+        {
+            KeyPressAction key => key,
+            FlowAction { Kind: FlowKind.KeyDown } down => new KeyPressAction { VirtualKey = down.VirtualKey },
+            _ => null
+        };
+        if (keyPress == null) return null;
         foreach (var hotkey in registeredHotkeys)
         {
             var gesture = hotkey.Gesture;

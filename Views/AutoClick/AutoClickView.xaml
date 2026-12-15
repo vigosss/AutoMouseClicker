@@ -3,74 +3,175 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
              xmlns:helpers="clr-namespace:Ming_AutoClicker.Helpers">
+    <UserControl.Resources>
+        <Style x:Key="SummaryLabel" TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,18,0"/>
+        </Style>
+        <Style x:Key="SummaryValue" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="ExtraSummary" TargetType="TextBlock" BasedOn="{StaticResource SummaryValue}">
+            <Setter Property="Margin" Value="0,7,0,0"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="OptionsCard" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <helpers:PixelBorder x:Name="Frame" Padding="14,10"
+                                             Background="{StaticResource CardBrush}"
+                                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="2">
+                            <ContentPresenter/>
+                        </helpers:PixelBorder>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource PrimaryLightBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Cursor" Value="Arrow"/>
+                                <Setter TargetName="Frame" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-
-        <!-- 设置区域 -->
-        <helpers:PixelBorder x:Name="AutoClickSettings" Grid.Row="0"
-                Background="{StaticResource CardBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="2"
-                Padding="16"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Top"
-                IsEnabled="{Binding IsNotRunning}">
-            <StackPanel>
-                <!-- 点击类型 -->
-                <TextBlock Text="{DynamicResource AutoClickType}" Style="{StaticResource SectionTitleText}" Margin="0,0,0,8"/>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <RadioButton Content="{DynamicResource AutoClickLeft}"
-                                 Style="{StaticResource ModernRadioButton}"
-                                 IsChecked="{Binding IsLeftButton, Mode=TwoWay}"
-                                 GroupName="ClickButton"/>
-                    <RadioButton Content="{DynamicResource AutoClickMiddle}"
-                                 Style="{StaticResource ModernRadioButton}"
-                                 IsChecked="{Binding IsMiddleButton, Mode=TwoWay}"
-                                 GroupName="ClickButton"/>
-                    <RadioButton Content="{DynamicResource AutoClickRight}"
-                                 Style="{StaticResource ModernRadioButton}"
-                                 IsChecked="{Binding IsRightButton, Mode=TwoWay}"
-                                 GroupName="ClickButton"/>
-                </StackPanel>
-
-                <!-- 分隔线 -->
-                <Border Background="{StaticResource BorderLightBrush}" Height="2" Margin="0,0,0,12"/>
-
-                <!-- 点击间隔 -->
-                <TextBlock Text="{DynamicResource AutoClickInterval}" Style="{StaticResource SectionTitleText}" Margin="0,0,0,8"/>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="120"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox Grid.Column="0"
-                             Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource ModernTextBox}"
-                             Height="36"
-                             FontSize="12"
-                             HorizontalContentAlignment="Center"/>
-                    <TextBlock Grid.Column="1"
-                               Text="{DynamicResource AutoClickMilliseconds}"
-                               Style="{StaticResource BodyText}"
-                               VerticalAlignment="Center"
-                               Margin="12,0,0,0"
-                               Foreground="{StaticResource TextSecondaryBrush}"/>
-                </Grid>
-            </StackPanel>
-        </helpers:PixelBorder>
-
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <Grid IsEnabled="{Binding IsNotRunning}" MinHeight="{Binding ViewportHeight, ElementName=SettingsScroll}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*" MaxHeight="246"/>
+                </Grid.RowDefinitions>
+                <helpers:PixelBorder x:Name="AutoClickSettings" Background="{StaticResource CardBrush}"
+                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" Padding="14" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource AutoClickType}" Style="{StaticResource SectionTitleText}"
+                                   VerticalAlignment="Center" Margin="0,0,30,0"/>
+                        <RadioButton Grid.Column="1" Content="{DynamicResource AutoClickLeft}" Style="{StaticResource ModernRadioButton}"
+                                     IsChecked="{Binding IsLeftButton}" GroupName="ClickButton"/>
+                        <RadioButton Grid.Column="2" Content="{DynamicResource AutoClickMiddle}" Style="{StaticResource ModernRadioButton}"
+                                     IsChecked="{Binding IsMiddleButton}" GroupName="ClickButton"/>
+                        <RadioButton Grid.Column="3" Content="{DynamicResource AutoClickRight}" Style="{StaticResource ModernRadioButton}"
+                                     IsChecked="{Binding IsRightButton}" GroupName="ClickButton"/>
+                    </Grid>
+                </helpers:PixelBorder>
+                <Button x:Name="InputOptionsButton" Grid.Row="1" Style="{StaticResource OptionsCard}"
+                        Click="OnOptions" AutomationProperties.Name="{DynamicResource InputOptions}"
+                        AutomationProperties.HelpText="{Binding Summary}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*" MinHeight="23"/>
+                            <RowDefinition Height="*" MinHeight="23"/>
+                            <RowDefinition Height="*" MinHeight="23"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="32"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.ColumnSpan="2" Text="{DynamicResource InputOptions}" Style="{StaticResource SectionTitleText}"
+                                   VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="3" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <iconPacks:PackIconPixelartIcons Kind="Edit" Width="24" Height="24"
+                                                            Foreground="{StaticResource PrimaryBrush}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{DynamicResource InputEdit}" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Grid.Row="1" Grid.ColumnSpan="5" Height="2" Background="{StaticResource BorderLightBrush}" Margin="0,8,0,5"/>
+                        <Border Grid.Row="2" Grid.RowSpan="3" Grid.Column="2" Width="2" Margin="0,5" Background="{StaticResource BorderLightBrush}"/>
+                        <TextBlock Grid.Row="2" Text="{DynamicResource InputPosition}" Style="{StaticResource SummaryLabel}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="PositionSummary" Text="{Binding PositionSummary}" Style="{StaticResource SummaryValue}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource AutoClickInterval}" Style="{StaticResource SummaryLabel}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="4" x:Name="IntervalSummary" Text="{Binding IntervalSummary}" Style="{StaticResource SummaryValue}"/>
+                        <TextBlock Grid.Row="3" Text="{DynamicResource InputCount}" Style="{StaticResource SummaryLabel}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="CountSummary" Text="{Binding CountSummary}" Style="{StaticResource SummaryValue}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="3" Text="{DynamicResource InputHold}" Style="{StaticResource SummaryLabel}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="4" x:Name="HoldSummary" Text="{Binding HoldSummary}" Style="{StaticResource SummaryValue}"/>
+                        <TextBlock Grid.Row="4" Text="{DynamicResource InputMode}" Style="{StaticResource SummaryLabel}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="ModeSummary" Text="{Binding ModeSummary}" Style="{StaticResource SummaryValue}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="3" Text="{DynamicResource InputRateLabel}" Style="{StaticResource SummaryLabel}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="4" x:Name="RateSummary" Text="{Binding RateSummary}" Style="{StaticResource SummaryValue}"/>
+                        <StackPanel Grid.Row="5" Grid.ColumnSpan="5">
+                            <TextBlock x:Name="TargetSummary" Text="{Binding TargetSummary}" Style="{StaticResource ExtraSummary}"/>
+                            <TextBlock x:Name="OffsetSummary" Text="{Binding OffsetSummary}" Style="{StaticResource ExtraSummary}"/>
+                        </StackPanel>
+                    </Grid>
+                </Button>
+            </Grid>
+        </ScrollViewer>
         <helpers:PixelBorder x:Name="AutoClickFooter" Grid.Row="1" Height="Auto" Style="{StaticResource PageActionFooter}">
-            <Border Height="40" Background="{StaticResource SurfaceBrush}" Padding="12,0">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <iconPacks:PackIconPixelartIcons Kind="Keyboard" Foreground="{StaticResource PrimaryBrush}"
-                                                    Margin="0,0,8,0"/>
-                    <TextBlock x:Name="AutoClickHotkeyHint" Text="{Binding HotkeyHintText}"
-                               Style="{StaticResource BodyText}" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Border>
+            <Grid Height="40">
+                <Border Background="{StaticResource SurfaceBrush}" Padding="12,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasActiveHotkey}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <iconPacks:PackIconPixelartIcons Kind="Keyboard" Foreground="{StaticResource PrimaryBrush}" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="AutoClickHotkeyHint" Text="{Binding HotkeyHintText}" Style="{StaticResource BodyText}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <Button x:Name="ToggleClickButton" Command="{Binding ToggleCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Setter Property="Content" Value="{DynamicResource InputStart}"/>
+                            <Setter Property="ToolTip" Value="{DynamicResource InputStartHint}"/>
+                            <Setter Property="helpers:PixelIcon.Kind" Value="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasActiveHotkey}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                    <Setter Property="Content" Value="{DynamicResource InputStop}"/>
+                                    <Setter Property="ToolTip" Value="{DynamicResource InputStop}"/>
+                                    <Setter Property="Background" Value="#311429"/>
+                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                                    <Setter Property="helpers:PixelIcon.Kind" Value="{x:Static iconPacks:PackIconPixelartIconsKind.None}"/>
+                                    <Setter Property="helpers:PixelIcon.Geometry" Value="{StaticResource StopGlyph}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </Grid>
         </helpers:PixelBorder>
     </Grid>
 </UserControl>

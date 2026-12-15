@@ -23,13 +23,14 @@ internal static partial class Program
         tests.Add(("Recording elapsed time excludes pauses and resets before restart", RecordingSessionClock));
         tests.Add(("Recording capture count stays separate from playback progress", RecordingCaptureProgress));
         tests.Add(("Recording validation rejects empty actions and invalid playback settings", RecordingOptionValidation));
+        tests.Add(("Recording action hints track hotkey availability, playback validation and window bindings", RecordingActionHints));
         tests.Add(("Recording key editor accepts localized decimal digits", RecordingKeyEditorAcceptsLocalizedDigits));
         tests.Add(("Recording playback failure is visible and allows a later run", RecordingFailureRecovery));
         tests.Add(("Recording view model retains real playback progress through loops and disabled actions", RecordingRealPlaybackProgress));
         tests.Add(("Background recording progress survives completion, stop and failure dispatch ordering", RecordingBackgroundProgress));
         tests.Add(("Recording primary action finishes capture and stops finite and infinite playback safely", RecordingPrimaryAction));
         tests.Add(("Recording speed slider quantizes values and locks during playback", RecordingSpeedSlider));
-        tests.Add(("Recording footer and menus render without layout jumps in both languages", RecordingPageRendering));
+        tests.Add(("Recording window controls, hotkey hints and menus render without layout jumps in both languages", RecordingPageRendering));
     }
 
     private static Task RecordingKeyEditorAcceptsLocalizedDigits()
@@ -382,6 +383,8 @@ internal static partial class Program
         var vm = fixture.ViewModel;
         var initialCount = vm.Recordings.Count;
         Equal(LocalizationService.Current.GetString("RecordingStart"), vm.StartButtonText);
+        Equal(vm.StartButtonText, vm.PrimaryActionText);
+        vm.ActiveHotkey = "F8";
         Check(vm.PrimaryActionCommand.CanExecute(null));
         vm.PrimaryActionCommand.Execute(null);
         Equal(RecordingState.Recording, vm.State);
@@ -458,6 +461,7 @@ internal static partial class Program
             vm.Recordings.Add(empty);
             vm.SelectedRecording = empty;
             Check(!vm.PrimaryActionCommand.CanExecute(null));
+            Equal(vm.StartButtonText, vm.PrimaryActionText);
             vm.PrimaryActionCommand.Execute(null);
             Equal(3, fixture.Playback.Runs.Count);
         }
@@ -538,7 +542,12 @@ internal static partial class Program
     {
         using var fixture = new RecordingPageFixture();
         var vm = fixture.ViewModel;
+        var target = new WindowBinding
+        {
+            Title = "Orders " + new string('窗', 70), ProcessName = "Orders", ClassName = "OrdersView"
+        };
         vm.Recordings[0].Model.Name = "A long recording name to verify that the permanent menu slot never overlaps the title or timing metadata 录制名称";
+        vm.Recordings[0].Model.Window = target;
         vm.Recordings[0].Refresh();
         vm.LoopCountText = "9999";
         vm.LoopIntervalText = "100000";
@@ -556,6 +565,8 @@ internal static partial class Program
         };
         try
         {
+            Check(view.FindName("PauseButton") == null && !Descendants<Button>(view).Any(b => b.Command == vm.PauseCommand),
+                "Pause and resume are not page actions.");
             foreach (var language in new[] { AppLanguage.English, AppLanguage.SimplifiedChinese })
             {
                 LocalizationService.Current.ApplyLanguage(language);
@@ -567,6 +578,7 @@ internal static partial class Program
                     var locale = language == AppLanguage.English ? "en" : "zh";
                     var suffix = dpi == 96 ? "" : $"-{dpi}dpi";
                     vm.SelectedRecording = null;
+                    vm.ActiveHotkey = dpi == 96 ? "F8" : "Ctrl + Alt + Shift + Num 9";
                     Layout(view, width, height);
                     // Materialize templates before changing DPI so every generated control
                     // participates in the new measurement, including the initially hidden options.
@@ -580,6 +592,13 @@ internal static partial class Program
                     var baselineStart = RecordingElementBounds(start, view);
                     CheckRecordingFooterLayout(view, baselineFooter, baselineStart);
                     RenderRecordingDpi(view, $"recording-empty-{locale}-{width}{suffix}.png", width, height, dpi);
+
+                    vm.SetWindow(target);
+                    CheckRecordingFooterLayout(view, baselineFooter, baselineStart);
+                    var unbind = (Button)view.FindName("UnbindWindowButton");
+                    Check(unbind.IsEnabled);
+                    unbind.Command.Execute(null);
+                    Check(vm.TargetWindow == null);
 
                     fixture.Capture.Actions.Clear();
                     start.Command.Execute(null);
@@ -595,6 +614,17 @@ internal static partial class Program
                     start.Command.Execute(null);
                     Check(vm.IsIdle);
 
+                    if (dpi == 96)
+                    {
+                        vm.ActiveHotkey = null;
+                        vm.SelectedRecording = vm.Recordings[1];
+                        CheckRecordingFooterLayout(view, baselineFooter, baselineStart);
+                        vm.ActiveHotkey = "F8";
+                        vm.LoopCountText = "0";
+                        CheckRecordingFooterLayout(view, baselineFooter, baselineStart);
+                        Check(!start.IsEnabled);
+                        vm.LoopCountText = "9999";
+                    }
                     vm.SelectedRecording = vm.Recordings[0];
                     Layout(view, width, height);
                     CheckRecordingFooterLayout(view, baselineFooter, baselineStart);
@@ -622,7 +652,7 @@ internal static partial class Program
                     vm.PauseCommand.Execute(null);
                     Layout(view, width, height);
                     CheckRecordingFooterLayout(view, baselineFooter, baselineStart);
-                    Check(start.Content?.ToString() == LocalizationService.Current.GetString("PlaybackStop"));
+                    Equal(LocalizationService.Current.GetString("PlaybackStop"), vm.StartButtonText);
                     RenderRecordingDpi(view, $"recording-paused-{locale}-{width}{suffix}.png", width, height, dpi);
 
                     vm.StopCommand.Execute(null);
@@ -764,13 +794,48 @@ internal static partial class Program
         Equal(baselineFooter, RecordingElementBounds(footer, view));
         Equal(108d, baselineFooter.Height);
         Equal(baselineStart, startBounds);
+        var bind = (Button)view.FindName("BindWindowButton");
+        var unbind = (Button)view.FindName("UnbindWindowButton");
+        var target = (TextBlock)view.FindName("TargetSummaryText");
         var contentBounds = RecordingElementBounds((FrameworkElement)footer.Child, view);
-        Equal(contentBounds.Left, startBounds.Left);
-        Equal(contentBounds.Right, startBounds.Right);
-        Check(Descendants<Button>(footer).Single() == start, "The footer must provide one recording or playback action");
+        var scenario = $"Recording {LocalizationService.Current.SelectedLanguage}, {view.ActualWidth} DIP, " +
+            $"{VisualTreeHelper.GetDpi(view).PixelsPerDip * 96} DPI, {vm.State}, {vm.ActiveHotkey}";
+        FrameworkElement[] row = [bind, unbind, target, start];
+        var previousRight = contentBounds.Left;
+        foreach (var element in row)
+        {
+            Check(footer.IsAncestorOf(element) && PixelParticipates(element), $"{scenario}: {element.Name} must be in the footer.");
+            PixelCheckInside(element, footer, scenario);
+            var slot = RecordingElementBounds(element, view);
+            Check(slot.Left >= previousRight - .5 && Math.Abs((slot.Top + slot.Bottom) - (startBounds.Top + startBounds.Bottom)) <= 2,
+                $"{scenario}: {element.Name} is outside its slot in the action row.");
+            previousRight = slot.Right;
+            if (element is not Button button) continue;
+            var label = (TextBlock)button.Template.FindName("ButtonContent", button);
+            PixelCheckText(label, scenario, requireFullWidth: true);
+            PixelCheckInside(label, button, scenario);
+        }
+        Check(Math.Abs(contentBounds.Right - startBounds.Right) < .01, $"{scenario}: primary action must align with the right edge.");
+        Check(ReferenceEquals(vm.BindWindowCommand, bind.Command) && ReferenceEquals(vm.UnbindWindowCommand, unbind.Command));
+        Equal(vm.IsIdle && (!vm.HasSelection || vm.TargetWindow != null), bind.IsEnabled);
+        Equal(vm.IsIdle && !vm.HasSelection && vm.TargetWindow != null, unbind.IsEnabled);
+        if (!unbind.IsEnabled) Check(unbind.ToolTip != null && ToolTipService.GetShowOnDisabled(unbind), scenario);
+        Equal(vm.TargetSummary, target.Text);
+        Equal(vm.TargetSummary, target.ToolTip as string);
+        Equal(TextTrimming.CharacterEllipsis, target.TextTrimming);
+        if (vm.TargetWindow == null) PixelCheckText(target, scenario, requireFullWidth: true);
         Check(ReferenceEquals(vm.PrimaryActionCommand, start.Command));
         Equal(vm.PrimaryActionCommand.CanExecute(null), start.IsEnabled);
-        Equal(vm.StartButtonText, start.Content as string);
+        var expectedText = vm.StartButtonText;
+        if (start.IsEnabled && vm.ActiveHotkey is { Length: > 0 } key)
+        {
+            var shortcut = key.Replace(" + ", "+");
+            expectedText = LocalizationService.Current.SelectedLanguage == AppLanguage.English
+                ? $"Press {shortcut} to {expectedText.ToLowerInvariant()}"
+                : $"按 {shortcut} {expectedText}";
+        }
+        Equal(expectedText, vm.PrimaryActionText);
+        Equal(expectedText, start.Content as string);
         Check(view.FindName("SettingsButton") == null && view.FindName("PlaybackSettingsPopup") == null,
             "Playback settings must be directly available in the control row");
         Check(view.FindName("SpeedInput") == null, "The speed setting must use the slider");

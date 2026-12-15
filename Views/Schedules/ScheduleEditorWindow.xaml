@@ -1,0 +1,171 @@
+<Window x:Class="Ming_AutoClicker.Views.Schedules.ScheduleEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:helpers="clr-namespace:Ming_AutoClicker.Helpers"
+        xmlns:schedules="clr-namespace:Ming_AutoClicker.Views.Schedules"
+        xmlns:icons="http://metro.mahapps.com/winfx/xaml/iconpacks"
+        Width="552" SizeToContent="Height" ResizeMode="NoResize"
+        Style="{StaticResource PixelWindow}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Ming-AutoClicker;component/Styles/ImageMatching.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Margin" Value="0,0,8,0"/>
+            </Style>
+            <Style x:Key="WeekdayKeyboardFocus" TargetType="Control">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Control">
+                            <helpers:PixelBorder Margin="3" BorderThickness="2" IsHitTestVisible="False"
+                                                 BorderBrush="{StaticResource PrimaryLightBrush}"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="WeekdayButton" TargetType="ToggleButton">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{StaticResource WeekdayKeyboardFocus}"/>
+                <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderLightBrush}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <helpers:PixelBorder Background="{TemplateBinding Background}"
+                                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2">
+                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/>
+                            </helpers:PixelBorder>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryLightBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextOnPrimaryBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsChecked" Value="True"/>
+                                        <Condition Property="IsMouseOver" Value="True"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter Property="BorderBrush" Value="{StaticResource TextPrimaryBrush}"/>
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <Grid DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="ValidationText" Text="{DynamicResource ScheduleEditorSkipNotice}" Visibility="Collapsed"
+                       Style="{StaticResource CaptionText}" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Margin="0,0,12,0"/>
+            <Button Grid.Column="1" Content="{DynamicResource CommonCancel}" Style="{StaticResource GhostButton}"
+                    helpers:PixelIcon.Kind="{x:Static icons:PackIconPixelartIconsKind.Close}" IsCancel="True"/>
+            <Button x:Name="ConfirmButton" Grid.Column="2" Content="{DynamicResource CommonConfirm}"
+                    Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" IsDefault="True" Click="OnConfirm"
+                    helpers:PixelIcon.Kind="{x:Static icons:PackIconPixelartIconsKind.Check}"/>
+        </Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="{DynamicResource ScheduleListName}" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="NameInput" Grid.Column="1" VerticalAlignment="Center"
+                         AutomationProperties.Name="{DynamicResource ScheduleListName}"/>
+                <TextBlock Grid.Row="1" Text="{DynamicResource ScheduleListType}" Style="{StaticResource FieldLabel}"/>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <RadioButton x:Name="RecordingChoice" Content="{DynamicResource ScheduleEditorRecording}" Checked="OnTargetChanged"/>
+                    <RadioButton x:Name="MacroChoice" Content="{DynamicResource ScheduleEditorMacro}" Checked="OnTargetChanged"/>
+                </StackPanel>
+                <TextBlock Grid.Row="2" Text="{DynamicResource ScheduleEditorFile}" Style="{StaticResource FieldLabel}"/>
+                <Grid Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
+                    <ComboBox x:Name="TargetBox" SelectedValuePath="Id" AutomationProperties.Name="{DynamicResource ScheduleEditorFile}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="364"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="{DynamicResource ScheduleEditorSelect}" Margin="10,0,36,0" IsHitTestVisible="False"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedIndex, ElementName=TargetBox}" Value="-1">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+                <TextBlock Grid.Row="3" Text="{DynamicResource ScheduleEditorFrequency}" Style="{StaticResource FieldLabel}"/>
+                <StackPanel Grid.Row="3" Grid.Column="1" x:Name="FrequencyPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                    <RadioButton x:Name="HourlyChoice" Content="{DynamicResource ScheduleEditorHourly}" Checked="OnFrequencyChanged"/>
+                    <RadioButton x:Name="DailyChoice" Content="{DynamicResource ScheduleEditorDaily}" Checked="OnFrequencyChanged"/>
+                    <RadioButton x:Name="WeeklyChoice" Content="{DynamicResource ScheduleEditorWeekly}" Checked="OnFrequencyChanged"/>
+                    <RadioButton x:Name="OnceChoice" Content="{DynamicResource ScheduleEditorOnce}" Checked="OnFrequencyChanged"/>
+                </StackPanel>
+                <TextBlock Grid.Row="4" Text="{DynamicResource ScheduleListTime}" Style="{StaticResource FieldLabel}"/>
+                <schedules:ScheduleTimePicker Grid.Row="4" Grid.Column="1" x:Name="TimePicker" VerticalAlignment="Center"/>
+                <TextBlock Grid.Row="5" Text="{DynamicResource ScheduleEditorWeekdays}" Style="{StaticResource FieldLabel}"
+                           Visibility="{Binding Visibility, ElementName=WeekdaysPanel}"/>
+                <UniformGrid Grid.Row="5" Grid.Column="1" x:Name="WeekdaysPanel" Columns="7" Rows="1"
+                             Margin="0,6,0,6" Visibility="Collapsed"/>
+                <TextBlock Grid.Row="6" Text="{DynamicResource ScheduleEditorStatus}" Style="{StaticResource FieldLabel}"/>
+                <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <RadioButton x:Name="EnabledChoice" Content="{DynamicResource ScheduleEditorEnabled}"/>
+                    <RadioButton x:Name="DisabledChoice" Content="{DynamicResource ScheduleEditorDisabled}"/>
+                </StackPanel>
+                <Expander x:Name="PlaybackSettings" Grid.Row="7" Grid.ColumnSpan="2" Margin="0,4,0,0"
+                          Header="{DynamicResource ScheduleEditorPlayback}" Style="{StaticResource ImageMatchingExpander}">
+                    <StackPanel Margin="0,8,0,0">
+                        <DockPanel>
+                            <TextBlock Text="{DynamicResource PlaybackSpeed}" Width="100" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" Width="40" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       Text="{Binding ElementName=SpeedInput, Path=Value, StringFormat={}{0:F1}×}"/>
+                            <Slider x:Name="SpeedInput" Minimum="0.5" Maximum="5" TickFrequency="0.1" SmallChange="0.1"
+                                    LargeChange="0.5" IsSnapToTickEnabled="True" Style="{StaticResource ModernSlider}"
+                                    ToolTip="{DynamicResource PlaybackSpeedHint}" AutomationProperties.Name="{DynamicResource PlaybackSpeed}"/>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="{DynamicResource PlaybackLoop}" Width="100" VerticalAlignment="Center"/>
+                            <TextBox x:Name="LoopInput" Width="80" AutomationProperties.Name="{DynamicResource PlaybackLoop}"/>
+                            <CheckBox x:Name="InfiniteChoice" Content="{DynamicResource PlaybackInfinite}" Margin="12,0,18,0"
+                                      VerticalAlignment="Center" Checked="OnInfiniteChanged" Unchecked="OnInfiniteChanged"/>
+                            <TextBlock Text="{DynamicResource PlaybackInterval}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="IntervalInput" Width="96" AutomationProperties.Name="{DynamicResource PlaybackInterval}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Expander>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

@@ -34,6 +34,26 @@ public sealed class RecordingStorageService
         }
     }
 
+    // Package import must not overwrite an unreadable library with an empty fallback.
+    internal List<Recording> ReadForPackage()
+    {
+        if (!File.Exists(_path)) return [];
+        var data = JsonSerializer.Deserialize<RecordingStore>(File.ReadAllText(_path), _options);
+        if (data?.SchemaVersion != 1 || data.Recordings == null ||
+            data.Recordings.Any(r => r == null || string.IsNullOrWhiteSpace(r.Id) || r.Actions == null))
+            throw new InvalidDataException(LocalizationService.Current.GetString("MacroPackageInvalid"));
+        return data.Recordings;
+    }
+
+    internal void AppendPackageRecordings(IReadOnlyList<Recording> additions)
+    {
+        var records = ReadForPackage();
+        if (records.Any(existing => additions.Any(recording => recording.Id == existing.Id)))
+            throw new InvalidDataException(LocalizationService.Current.GetString("MacroPackageInvalid"));
+        records.AddRange(additions);
+        Write(new RecordingStore { Recordings = records });
+    }
+
     public void Save(Recording recording)
     {
         ArgumentNullException.ThrowIfNull(recording);
@@ -44,8 +64,6 @@ public sealed class RecordingStorageService
     }
 
     public void Delete(string id) { var s = new RecordingStore { Recordings = LoadAll() }; s.Recordings.RemoveAll(r => r.Id == id); Write(s); }
-    public void Rename(string id, string name) { var r = LoadAll().FirstOrDefault(x => x.Id == id); if (r != null) { r.Name = name; Save(r); } }
-    public void UpdateHotkey(string id, HotkeyGesture? hotkey) { var r = LoadAll().FirstOrDefault(x => x.Id == id); if (r != null) { r.Hotkey = hotkey?.Clone(); Save(r); } }
 
     public void ExportToFile(string id, string destination)
     {
@@ -56,17 +74,21 @@ public sealed class RecordingStorageService
     public Recording ImportFromFile(string source)
     {
         var store = JsonSerializer.Deserialize<RecordingStore>(File.ReadAllText(source), _options);
-        var recording = store?.Recordings.SingleOrDefault() ?? throw new InvalidDataException("The file must contain exactly one recording.");
-        Validate(recording);
-        recording.Id = Guid.NewGuid().ToString(); recording.CreatedAt = DateTime.Now;
-        Save(recording); return recording;
+        if (store?.SchemaVersion != 1 || store.Recordings is not [Recording recording] ||
+            string.IsNullOrWhiteSpace(recording.Name))
+            throw new InvalidDataException(LocalizationService.Current.GetString("InputInvalidRecording"));
+        try { PlaybackService.ValidateRecording(recording, requireEnabled: false); }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidDataException(LocalizationService.Current.GetString("InputInvalidRecording"), ex);
+        }
+        recording.Id = Guid.NewGuid().ToString();
+        recording.CreatedAt = DateTime.Now;
+        recording.Hotkey = null;
+        AppendPackageRecordings([recording]);
+        return recording;
     }
 
-    private static void Validate(Recording r)
-    {
-        if (string.IsNullOrWhiteSpace(r.Name) || r.Actions == null) throw new InvalidDataException("Invalid recording.");
-        foreach (var a in r.Actions) if (a.DelayBeforeMs < 0 || a.DelayBeforeMs > 3_600_000) throw new InvalidDataException("Invalid action delay.");
-    }
     private void Write(RecordingStore store) => AtomicWrite(_path, JsonSerializer.Serialize(store, _options));
     private static void AtomicWrite(string path, string json)
     {

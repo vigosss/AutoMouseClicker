@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 using Ming_AutoClicker.Helpers;
 using Ming_AutoClicker.Models;
@@ -16,6 +15,16 @@ namespace Ming_AutoClicker.Services
         private static int _nextHotkeyId = 9000;
         private static readonly object _idLock = new object();
         private readonly Dictionary<int, (string Target, HotkeyGesture Gesture)> _targets = new();
+        private readonly Func<IntPtr, int, uint, uint, bool> _register;
+        private readonly Func<IntPtr, int, bool> _unregister;
+
+        public HotkeyService() : this(Win32Api.RegisterHotKey, Win32Api.UnregisterHotKey) { }
+
+        internal HotkeyService(Func<IntPtr, int, uint, uint, bool> register, Func<IntPtr, int, bool> unregister)
+        {
+            _register = register;
+            _unregister = unregister;
+        }
 
         /// <summary>
         /// 热键触发事件
@@ -61,34 +70,6 @@ namespace Ming_AutoClicker.Services
         public bool IsRegistered => _isRegistered;
 
         /// <summary>
-        /// 注册 F8 热键（默认）
-        /// </summary>
-        /// <param name="windowHandle">窗口句柄</param>
-        /// <returns>是否注册成功</returns>
-        public bool RegisterF8(IntPtr windowHandle)
-        {
-            return TryRegister(windowHandle, HotkeyGesture.Default).Success;
-        }
-
-        /// <summary>
-        /// 注册自定义热键
-        /// </summary>
-        /// <param name="windowHandle">窗口句柄</param>
-        /// <param name="modifiers">修饰键</param>
-        /// <param name="key">虚拟键码</param>
-        /// <param name="hotkeyId">热键 ID（可选，0 表示自动分配）</param>
-        /// <returns>是否注册成功</returns>
-        public bool Register(IntPtr windowHandle, Win32Api.HotkeyModifiers modifiers, Win32Api.VirtualKeyCodes key, int hotkeyId = 0)
-        {
-            var gesture = new HotkeyGesture
-            {
-                Modifiers = (HotkeyModifierKeys)(uint)modifiers,
-                VirtualKey = (uint)key
-            };
-            return TryRegister(windowHandle, gesture, hotkeyId).Success;
-        }
-
-        /// <summary>
         /// 原子切换全局热键。新热键注册失败时，旧热键保持有效。
         /// </summary>
         public HotkeyRegistrationResult TryRegister(IntPtr windowHandle, HotkeyGesture gesture, int hotkeyId = 0)
@@ -120,7 +101,7 @@ namespace Ming_AutoClicker.Services
 
                 if (hadPrevious)
                 {
-                    if (!Win32Api.UnregisterHotKey(previousHandle, previousId))
+                    if (!_unregister(previousHandle, previousId))
                     {
                         var errorCode = Marshal.GetLastWin32Error();
                         return HotkeyRegistrationResult.Failed(
@@ -131,13 +112,13 @@ namespace Ming_AutoClicker.Services
                     _isRegistered = false;
                 }
 
-                var registered = Win32Api.RegisterHotKey(
+                var registered = _register(
                     windowHandle, hotkeyId, (uint)gesture.Modifiers, gesture.VirtualKey);
                 if (!registered)
                 {
                     var errorCode = Marshal.GetLastWin32Error();
                     System.Diagnostics.Debug.WriteLine($"热键注册失败，错误码: {errorCode}");
-                    if (hadPrevious && Win32Api.RegisterHotKey(
+                    if (hadPrevious && _register(
                             previousHandle, previousId, (uint)previousModifiers, previousKey))
                     {
                         _windowHandle = previousHandle;
@@ -186,7 +167,7 @@ namespace Ming_AutoClicker.Services
 
             try
             {
-                var result = Win32Api.UnregisterHotKey(_windowHandle, CurrentHotkeyId);
+                var result = _unregister(_windowHandle, CurrentHotkeyId);
                 
                 if (result)
                 {
@@ -283,7 +264,7 @@ namespace Ming_AutoClicker.Services
                 _targets.Values.Any(x => x.Target == target || x.Gesture.Equals(gesture)))
                 return HotkeyRegistrationResult.Failed(HotkeyRegistrationFailure.AlreadyRegistered, LocalizationService.Current.GetString("HotkeyInUse"));
             int id; lock (_idLock) id = _nextHotkeyId++;
-            if (!Win32Api.RegisterHotKey(windowHandle, id, (uint)gesture.Modifiers, gesture.VirtualKey))
+            if (!_register(windowHandle, id, (uint)gesture.Modifiers, gesture.VirtualKey))
                 return HotkeyRegistrationResult.Failed(HotkeyRegistrationFailure.AlreadyRegistered, LocalizationService.Current.GetString("HotkeyInUse"), Marshal.GetLastWin32Error());
             _windowHandle = windowHandle; _targets[id] = (target, gesture.Clone()); return HotkeyRegistrationResult.Succeeded();
         }
@@ -293,7 +274,7 @@ namespace Ming_AutoClicker.Services
             var success = true;
             foreach (var pair in _targets.Where(x => x.Value.Target == target).ToArray())
             {
-                if (Win32Api.UnregisterHotKey(_windowHandle, pair.Key))
+                if (_unregister(_windowHandle, pair.Key))
                     _targets.Remove(pair.Key);
                 else
                     success = false;
@@ -309,7 +290,7 @@ namespace Ming_AutoClicker.Services
             if (!_disposed)
             {
                 Unregister();
-                foreach (var id in _targets.Keys.ToArray()) Win32Api.UnregisterHotKey(_windowHandle, id);
+                foreach (var id in _targets.Keys.ToArray()) _unregister(_windowHandle, id);
                 _targets.Clear();
                 _disposed = true;
             }

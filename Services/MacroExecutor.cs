@@ -1,8 +1,4 @@
-using System;
 using System.Drawing;
-using System.Threading;
-using System.Threading.Tasks;
-using Ming_AutoClicker.Helpers;
 using Ming_AutoClicker.Models;
 
 namespace Ming_AutoClicker.Services
@@ -82,11 +78,14 @@ namespace Ming_AutoClicker.Services
     /// <summary>
     /// 宏执行器 - 负责执行宏配置中的动作序列
     /// </summary>
-    public class MacroExecutor : IDisposable
+    public partial class MacroExecutor : IDisposable
     {
         private readonly ImageMatchService _imageMatchService;
         private readonly ColorSearchService _colorSearchService;
         private readonly MacroInputService _inputService;
+        internal MacroDebugSession? DebugSession { get; set; }
+        internal IClickClock? WaitClock { get; init; }
+        private volatile PlaybackService? _playback;
         
         private Task? _executionTask;
         private CancellationTokenSource? _cancellationTokenSource;
@@ -234,6 +233,7 @@ namespace Ming_AutoClicker.Services
                 }
 
                 _isPaused = true;
+                _playback?.PausePlayback();
                 SetState(MacroExecutionState.Paused);
             }
         }
@@ -251,6 +251,7 @@ namespace Ming_AutoClicker.Services
                 }
 
                 _isPaused = false;
+                _playback?.ResumePlayback();
                 SetState(MacroExecutionState.Running);
             }
         }
@@ -270,41 +271,71 @@ namespace Ming_AutoClicker.Services
             }
         }
 
-        /// <summary>
-        /// 异步执行宏
-        /// </summary>
-        private async Task ExecuteAsync(MacroExecutionPlan plan, CancellationToken cancellationToken)
+
+        // Each invocation owns a Lua coroutine, local match results and timers. A call
+        // suspends its caller; a jump replaces the entire invocation stack.
+        private async Task ExecuteAsync(MacroExecutionPlan plan, CancellationToken token)
         {
             var strings = LocalizationService.Current;
             var root = plan.Entry;
-            var stack = new List<ExecutionFrame> { new(root) };
-            var lastStep = new MacroExecutionEventArgs
+            var stack = new List<ExecutionFrame>();
+            var last = new MacroExecutionEventArgs
             {
-                RootMacroId = root.Id,
-                MacroName = MacroExecutionPlan.DisplayName(root),
-                MacroPath = MacroExecutionPlan.DisplayName(root)
+                RootMacroId = root.Id, MacroName = MacroExecutionPlan.DisplayName(root),
+                MacroPath = MacroExecutionPlan.DisplayName(root), Success = true
             };
+            var output = new FlowInput(_inputService.Sender);
+            using var vision = new MacroVision(_imageMatchService, _colorSearchService);
             MacroExecutionEventArgs? earlyEnd = null;
             try
             {
+                using var timer = WaitClock == null ? new ClickClock(token) : null;
+                var clock = WaitClock ?? timer!;
+                // Compile every reachable target before the first input, including branches
+                // not taken in the first iteration. Nothing runs during compilation.
+                var programs = new Dictionary<string, MacroScript>();
+                var firstRun = new Dictionary<string, ScriptFiber>();
+                foreach (var profile in plan.Profiles)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var source = programs[profile.Id] = new MacroScript(profile);
+                    try { firstRun[profile.Id] = new ScriptFiber(source); }
+                    catch (MoonSharp.Interpreter.InterpreterException ex)
+                    {
+                        last.MacroName = last.MacroPath = MacroExecutionPlan.DisplayName(profile);
+                        last.ActionIndex = source.NodeForError(ex.DecoratedMessage ?? ex.Message) ?? 0;
+                        last.Action = source.Nodes.ElementAtOrDefault(last.ActionIndex);
+                        throw;
+                    }
+                }
+                ExecutionFrame Create(MacroProfile profile)
+                {
+                    var fiber = firstRun.Remove(profile.Id, out var prepared) ? prepared : new ScriptFiber(programs[profile.Id]);
+                    var frame = new ExecutionFrame(profile, fiber, plan);
+                    fiber.Resolve = frame.Resolve;
+                    return frame;
+                }
+                stack.Add(Create(root));
                 while (true)
                 {
-                    await WaitForResumeAsync(cancellationToken);
-
+                    await WaitForResumeAsync(token);
                     var frame = stack[^1];
                     _currentProfile = frame.Profile;
-                    if (frame.NextStep == frame.Profile.Actions.Count)
+                    var request = frame.Fiber.Next(token);
+                    if (request == null)
                     {
+                        if (!frame.Fiber.Done) continue; // Instruction budget elapsed.
+                        DebugSession?.Snapshot(frame.Fiber);
                         if (stack.Count > 1)
                         {
                             stack.RemoveAt(stack.Count - 1);
                             var caller = stack[^1];
                             _currentProfile = caller.Profile;
-                            CurrentActionIndex = caller.NextStep - 1;
-                            lastStep = caller.StartedCall!.WithResult(MacroStepOutcome.Completed,
+                            CurrentActionIndex = caller.StartedCall!.ActionIndex;
+                            last = caller.StartedCall.WithResult(MacroStepOutcome.Completed,
                                 caller.StartedCall.Action!.GetDescription());
                             caller.StartedCall = null;
-                            OnActionExecuted(lastStep);
+                            OnActionExecuted(last);
                             continue;
                         }
 
@@ -313,60 +344,59 @@ namespace Ming_AutoClicker.Services
                         {
                             var message = strings.Format(earlyEnd == null ? "ExecutorCompleted" : "ExecutorCompletedEarly",
                                 CompletedLoopCount);
-                            var completion = earlyEnd == null ? lastStep.WithResult(MacroStepOutcome.Completed, message)
+                            last = earlyEnd == null ? last.WithResult(MacroStepOutcome.Completed, message)
                                 : earlyEnd.WithResult(MacroStepOutcome.RoundEnded,
                                     strings.Format("MacroExecutionContext", earlyEnd.MacroPath, message));
-                            Finish(completion, cancellationToken);
-                            return;
+                            break;
                         }
-
-                        if (root.LoopIntervalMs > 0)
-                            await Task.Delay(root.LoopIntervalMs, cancellationToken);
-                        frame.NextStep = 0;
-                        frame.Positions.Clear();
+                        output.ReleaseAll();
+                        vision.Unlock();
+                        if (root.LoopIntervalMs > 0) await Task.Delay(root.LoopIntervalMs, token);
+                        stack[0] = Create(root);
                         earlyEnd = null;
                         continue;
                     }
 
-                    CurrentActionIndex = frame.NextStep++;
-                    var action = frame.Profile.Actions[CurrentActionIndex];
-                    lastStep = new MacroExecutionEventArgs
+                    var (index, action, args) = request.Value;
+                    CurrentActionIndex = index;
+                    last = new MacroExecutionEventArgs
                     {
                         RootMacroId = root.Id,
                         MacroName = MacroExecutionPlan.DisplayName(frame.Profile),
                         MacroPath = string.Join(" → ", stack.Select(item => MacroExecutionPlan.DisplayName(item.Profile))),
                         RoundNumber = CompletedLoopCount + 1,
-                        ActionIndex = CurrentActionIndex,
-                        Action = action,
-                        Outcome = MacroStepOutcome.Started
+                        ActionIndex = index, Action = action, Outcome = MacroStepOutcome.Started
                     };
-                    ActionStarted?.Invoke(this, lastStep);
-                    await WaitForResumeAsync(cancellationToken);
+                    DebugSession?.BeforeNode(action, frame.Fiber);
+                    ActionStarted?.Invoke(this, last);
+                    await WaitForResumeAsync(token);
                     if (action is ExecuteMacroAction transfer)
                     {
                         var target = plan.GetTarget(transfer);
                         if (transfer.Mode == MacroTransferMode.Call)
                         {
-                            frame.StartedCall = lastStep;
-                            stack.Add(new ExecutionFrame(target));
+                            if (stack.Any(f => f.Profile.Id == target.Id))
+                                throw new InvalidOperationException(strings.Format("MacroCallCycle", last.MacroPath));
+                            frame.StartedCall = last;
+                            stack.Add(Create(target));
                             continue;
                         }
 
+                        output.ReleaseAll();
+                        vision.Unlock();
                         stack.Clear();
-                        stack.Add(new ExecutionFrame(target));
+                        stack.Add(Create(target));
                         _rootProfile = _currentProfile = root = target;
-                        CompletedLoopCount = 0;
-                        CurrentActionIndex = 0;
+                        CompletedLoopCount = CurrentActionIndex = 0;
                         earlyEnd = null;
-                        lastStep = lastStep.WithResult(MacroStepOutcome.Completed, transfer.GetDescription(), rootMacroId: target.Id);
-                        OnActionExecuted(lastStep);
-                        // Yield between jumps even for two macros consisting only of a jump.
-                        await Task.Delay(10, cancellationToken);
+                        last = last.WithResult(MacroStepOutcome.Completed, transfer.GetDescription(), rootMacroId: target.Id);
+                        OnActionExecuted(last);
+                        await Task.Delay(10, token);
                         continue;
                     }
 
-                    var result = await ExecuteActionAsync(action, frame.Positions, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
+                    var result = await ExecuteNodeAsync(plan, frame, action, args, output, vision, clock, token);
+                    token.ThrowIfCancellationRequested();
                     var outcome = result.Success ? MacroStepOutcome.Completed : MacroStepOutcome.Failed;
                     var detail = result.Message;
                     if (!result.Success && result.MatchResult is { } match &&
@@ -390,45 +420,50 @@ namespace Ming_AutoClicker.Services
                             detail = strings.Format("ExecutorRoundEndedReason", detail);
                         }
                     }
-                    lastStep = lastStep.WithResult(outcome, detail, result.MatchResult);
-                    OnActionExecuted(lastStep);
+                    last = last.WithResult(outcome, detail, result.MatchResult);
+                    OnActionExecuted(last);
                     if (outcome == MacroStepOutcome.Failed)
                     {
-                        var message = strings.Format("ExecutorStepFailed", lastStep.ActionIndex + 1, detail);
-                        Finish(lastStep.WithResult(outcome, strings.Format("MacroExecutionContext", lastStep.MacroPath, message)),
-                            cancellationToken);
-                        return;
+                        var message = strings.Format("ExecutorStepFailed", last.ActionIndex + 1, detail);
+                        last = last.WithResult(outcome, strings.Format("MacroExecutionContext", last.MacroPath, message));
+                        break;
                     }
+                    if (action is FlowAction { Kind: FlowKind.Stop }) break;
                     if (outcome == MacroStepOutcome.RoundEnded)
                     {
-                        earlyEnd = lastStep;
+                        earlyEnd = last;
                         stack.RemoveRange(1, stack.Count - 1);
                         stack[0].StartedCall = null;
-                        stack[0].NextStep = root.Actions.Count;
+                        stack[0].Fiber.Done = true;
                     }
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                Finish(lastStep.WithResult(MacroStepOutcome.Failed, strings.GetString("ExecutorCancelled")), cancellationToken);
+                last = last.WithResult(MacroStepOutcome.Failed, strings.GetString("ExecutorCancelled"));
             }
             catch (Exception ex)
             {
-                var message = strings.Format("ExecutorStepFailed", lastStep.ActionIndex + 1,
-                    strings.Format("ExecutorError", ex.Message));
-                Finish(lastStep.WithResult(MacroStepOutcome.Failed,
-                    strings.Format("MacroExecutionContext", lastStep.MacroPath, message)), cancellationToken);
+                var error = ex.Message;
+                if (ex is MoonSharp.Interpreter.InterpreterException scriptError)
+                {
+                    error = scriptError.DecoratedMessage ?? error;
+                    if (stack.Count > 0 && stack[^1].Fiber.Program.NodeForError(error) is int index)
+                    {
+                        last.ActionIndex = index;
+                        last.Action = stack[^1].Fiber.Program.Nodes[index];
+                    }
+                }
+                var message = strings.Format("ExecutorStepFailed", last.ActionIndex + 1, strings.Format("ExecutorError", error));
+                last = last.WithResult(MacroStepOutcome.Failed, strings.Format("MacroExecutionContext", last.MacroPath, message));
             }
+            finally
+            {
+                try { output.ReleaseAll(); }
+                catch (Exception ex) { last = last.WithResult(MacroStepOutcome.Failed, ex.Message); }
+            }
+            Finish(last, token);
         }
-
-        private sealed class ExecutionFrame(MacroProfile profile)
-        {
-            public MacroProfile Profile { get; } = profile;
-            public int NextStep { get; set; }
-            public MacroExecutionEventArgs? StartedCall { get; set; }
-            public Dictionary<string, Point> Positions { get; } = new(StringComparer.Ordinal);
-        }
-
         private async Task WaitForResumeAsync(CancellationToken cancellationToken)
         {
             while (_isPaused)
@@ -470,12 +505,6 @@ namespace Ming_AutoClicker.Services
                 {
                     case FindImageAction findImageAction:
                         return await ExecuteFindImageActionAsync(findImageAction, cancellationToken);
-
-                    case FindColorAction findColorAction:
-                        return await ExecuteFindColorActionAsync(findColorAction, positions, cancellationToken);
-
-                    case WaitAction waitAction:
-                        return await ExecuteWaitActionAsync(waitAction, cancellationToken);
 
                     case MouseClickAction mouseClickAction:
                         return await ExecuteMouseClickActionAsync(mouseClickAction, positions, cancellationToken);
@@ -540,7 +569,7 @@ namespace Ming_AutoClicker.Services
         }
 
         private async Task<(bool Success, string Message, MatchResult? MatchResult)> ExecuteFindColorActionAsync(
-            FindColorAction action, Dictionary<string, Point> positions, CancellationToken cancellationToken)
+            FindColorAction action, Dictionary<string, Point> positions, CancellationToken cancellationToken, MacroVision? vision = null)
         {
             var strings = LocalizationService.Current;
             var save = action.Operation == ColorOperation.SavePosition;
@@ -548,7 +577,8 @@ namespace Ming_AutoClicker.Services
             var name = save ? action.VariableName.Trim() : string.Empty;
             if (save) positions.Remove(name);
 
-            var result = await _colorSearchService.WaitForColorAsync(action, cancellationToken, verifyBeforeReturn: !save);
+            var result = vision?.IsLocked == true ? await vision.SearchColorAsync(action, cancellationToken, !save)
+                : await _colorSearchService.WaitForColorAsync(action, cancellationToken, verifyBeforeReturn: !save);
             cancellationToken.ThrowIfCancellationRequested();
             if (!result.Found)
             {
@@ -599,14 +629,20 @@ namespace Ming_AutoClicker.Services
         /// <summary>
         /// 执行等待动作
         /// </summary>
-        private async Task<(bool Success, string Message, MatchResult? MatchResult)> ExecuteWaitActionAsync(WaitAction action, CancellationToken cancellationToken)
+        private static async Task<(bool Success, string Message, MatchResult? MatchResult)> ExecuteWaitActionAsync(
+            WaitAction action, IClickClock clock, CancellationToken cancellationToken)
         {
             if (action.WaitSeconds <= 0)
             {
                 return (true, LocalizationService.Current.GetString("ExecutorZeroWait"), null);
             }
 
-            await Task.Delay((int)(action.WaitSeconds * 1000), cancellationToken);
+            // Keep fractional millisecond delays from converted recordings. Yield the
+            // worker during long waits and only use the precise timer for the tail.
+            var duration = action.WaitSeconds * 1000;
+            var deadline = clock.Milliseconds + duration;
+            if (duration > 32) await Task.Delay((int)duration - 16, cancellationToken);
+            clock.WaitUntil(deadline, true, cancellationToken);
             return (true, LocalizationService.Current.Format("ExecutorWaited", action.WaitSeconds), null);
         }
 

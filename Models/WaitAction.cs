@@ -40,14 +40,6 @@ namespace Ming_AutoClicker.Models
         /// <summary>
         /// 深拷贝
         /// </summary>
-        public override WaitAction Clone()
-        {
-            return new WaitAction
-            {
-                Order = Order,
-                Note = Note,
-                WaitSeconds = WaitSeconds
-            };
-        }
+        public override WaitAction Clone() => (WaitAction)base.Clone();
     }
 }

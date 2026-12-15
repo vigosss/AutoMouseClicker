@@ -11,6 +11,24 @@
                 <ResourceDictionary Source="/Ming-AutoClicker;component/Styles/ImageMatching.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <DataTemplate DataType="{x:Type models:Recording}">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+            </DataTemplate>
+            <Style x:Key="TreeButton" TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                <Setter Property="MinHeight" Value="32"/>
+                <Setter Property="Margin" Value="0,0,4,3"/>
+                <Setter Property="Padding" Value="7,2"/>
+            </Style>
+            <Geometry x:Key="ConsoleGlyph">M 2,4 H 6 V 6 H 8 V 8 H 10 V 10 H 12 V 14 H 10 V 16 H 8 V 18 H 6 V 20 H 2 V 18 H 4 V 16 H 6 V 14 H 8 V 10 H 6 V 8 H 4 V 6 H 2 Z M 12,18 H 22 V 20 H 12 Z</Geometry>
+            <Geometry x:Key="PauseGlyph">M 6,4 H 10 V 20 H 6 Z M 14,4 H 18 V 20 H 14 Z</Geometry>
+            <Style x:Key="ConsoleStopStyle" TargetType="Button" BasedOn="{StaticResource DangerButton}">
+                <Setter Property="MinHeight" Value="32"/>
+                <Setter Property="Margin" Value="0,0,4,3"/>
+                <Setter Property="Padding" Value="7,1"/>
+                <Setter Property="helpers:PixelIcon.Geometry" Value="{StaticResource StopGlyph}"/>
+                <Setter Property="Content" Value="{Binding StopLabel}"/>
+                <Setter Property="Command" Value="{Binding StopCommand}"/>
+            </Style>
             <Style x:Key="EndRoundHintText" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
                 <Setter Property="Visibility" Value="Collapsed"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
@@ -60,12 +78,31 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <Style x:Key="EditorActionMenuStyle" TargetType="ContextMenu">
+                <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource PrimaryDarkBrush}"/>
+                <Setter Property="BorderThickness" Value="2"/>
+                <Setter Property="ItemContainerStyle" Value="{StaticResource EditorActionMenuItemStyle}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ContextMenu">
+                            <helpers:PixelBorder Background="{TemplateBinding Background}"
+                                                 BorderBrush="{TemplateBinding BorderBrush}"
+                                                 BorderThickness="{TemplateBinding BorderThickness}" Padding="4">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </helpers:PixelBorder>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -74,12 +111,12 @@
                 Background="{StaticResource CardBrush}"
                 BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="2"
-                Padding="12"
-                Margin="0,0,0,12">
+                Padding="8" IsEnabled="{Binding CanEdit}"
+                Margin="0,0,0,6">
             <Grid x:Name="EditorHeaderGrid">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*" MinWidth="140" MaxWidth="200"/>
+                    <ColumnDefinition Width="*" MinWidth="74" MaxWidth="320"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
@@ -92,7 +129,7 @@
                 <CheckBox x:Name="EditorLoopToggle" Grid.Column="2" Content="{DynamicResource EditorLoop}"
                           Style="{StaticResource ModernCheckBox}"
                           IsChecked="{Binding LoopEnabled}"
-                          VerticalAlignment="Center" Margin="12,0,12,0"/>
+                          VerticalAlignment="Center" Margin="8,0,8,0"/>
 
                 <StackPanel x:Name="EditorLoopOptions" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
                             Visibility="{Binding LoopEnabled, Converter={StaticResource BoolToVis}}">
@@ -104,157 +141,207 @@
                     <TextBlock Text="{DynamicResource EditorInfiniteHint}" Style="{StaticResource CaptionText}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
                     <TextBlock Text="{DynamicResource EditorLoopInterval}" Style="{StaticResource LabelText}"
-                               VerticalAlignment="Center" Margin="12,0,8,0"/>
+                               VerticalAlignment="Center" Margin="8,0,4,0"/>
                     <TextBox Text="{Binding LoopIntervalMs}" Width="60"
                              Style="{StaticResource CompactNumberTextBox}"/>
                 </StackPanel>
             </Grid>
         </helpers:PixelBorder>
 
-        <!-- 中间: 动作列表 + 属性面板 -->
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="230"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+        <Grid Grid.Row="1" Margin="0,0,0,8" Visibility="{Binding HasDraft, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{DynamicResource TreeRestore}" Command="{Binding RestoreDraftCommand}" Style="{StaticResource TreeButton}"/>
+                <Button Content="{DynamicResource TreeDiscard}" Command="{Binding DiscardDraftCommand}" Style="{StaticResource TreeButton}"/>
+            </StackPanel>
+            <TextBlock Text="{DynamicResource TreeDraft}" Margin="8,0,300,0" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource BodyText}"/>
+        </Grid>
 
-            <!-- 左侧: 动作列表 -->
-            <helpers:PixelBorder Grid.Column="0"
-                    Background="{StaticResource CardBrush}"
-                    BorderBrush="{StaticResource BorderBrush}"
-                    BorderThickness="2"
-                    Padding="8">
+        <Grid x:Name="VisualEditor" Grid.Row="2" Visibility="{Binding TreePane, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="0.9*" MinWidth="234"/>
+                <ColumnDefinition Width="1.1*" MinWidth="398"/>
+            </Grid.ColumnDefinitions>
+            <!-- On small screens the library opens over the tree instead of squeezing it. -->
+            <Border x:Name="LibraryReserve" Width="202" Visibility="{Binding LibraryOpen, Converter={StaticResource BoolToVis}}"/>
+            <helpers:PixelBorder Grid.ColumnSpan="3" Panel.ZIndex="3" Width="196" HorizontalAlignment="Left"
+                    Padding="8" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource PrimaryDarkBrush}"
+                    BorderThickness="2" Visibility="{Binding LibraryOpen, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding CanEdit}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource TreeButton}" Width="30" Click="CloseLibrary"
+                                ToolTip="{DynamicResource TreeCollapse}"/>
+                        <TextBlock Text="{DynamicResource TreeLibrary}" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource TreeSearch}" Style="{StaticResource LabelText}" Margin="0,0,0,3"/>
+                    <TextBox x:Name="LibrarySearch" DockPanel.Dock="Top" Text="{Binding LibraryFilter, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="{DynamicResource TreeSearch}" Style="{StaticResource ModernTextBox}" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="InsertCombo" DockPanel.Dock="Top" ItemsSource="{Binding Placements}" SelectedValuePath="Value" ItemContainerStyle="{StaticResource ModernComboBoxItem}"
+                              SelectedValue="{Binding InsertAt}" AutomationProperties.Name="{DynamicResource TreePosition}"
+                              Margin="0,0,0,6" Style="{StaticResource ModernComboBox}" Height="32"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding ActionLibrary}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Label}" ToolTip="{Binding Label}" Style="{StaticResource TreeButton}"
+                                            IsEnabled="{Binding Available}" CommandParameter="{Binding Key}" Click="OnLibraryItem"
+                                            Command="{Binding DataContext.AddLibraryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </helpers:PixelBorder>
+            <helpers:PixelBorder Grid.Column="1" Margin="0,0,6,0" Padding="7"
+                    Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-
-                    <!-- 新增统一放在列表顶部，菜单选择后立即添加并选中动作。 -->
-                    <Button x:Name="AddActionButton" Grid.Row="0" Margin="0,0,0,8"
-                            Content="{DynamicResource EditorAddAction}"
-                            Style="{StaticResource SmallButton}" Height="36"
-                            BorderBrush="{StaticResource PrimaryDarkBrush}"
-                            Foreground="{StaticResource PrimaryLightBrush}"
-                            helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.AddBox}"
-                            Click="OnAddActionClick" PreviewKeyDown="OnAddActionPreviewKeyDown">
-                        <Button.ContextMenu>
-                            <ContextMenu Placement="Bottom" VerticalOffset="2"
-                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
-                                         MinWidth="{Binding PlacementTarget.ActualWidth, RelativeSource={RelativeSource Self}}"
-                                         Background="{StaticResource SurfaceBrush}"
-                                         BorderBrush="{StaticResource PrimaryDarkBrush}" BorderThickness="2"
-                                         ItemContainerStyle="{StaticResource EditorActionMenuItemStyle}">
-                                <ContextMenu.Template>
-                                    <ControlTemplate TargetType="ContextMenu">
-                                        <helpers:PixelBorder Background="{TemplateBinding Background}"
-                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                BorderThickness="{TemplateBinding BorderThickness}" Padding="4">
-                                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
-                                        </helpers:PixelBorder>
-                                    </ControlTemplate>
-                                </ContextMenu.Template>
-                                <MenuItem Header="{DynamicResource EditorAddFindImage}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Search}"
-                                          Command="{Binding AddFindImageActionCommand}"/>
-                                <MenuItem Header="{DynamicResource EditorAddFindColor}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.ColorsSwatch}"
-                                          Command="{Binding AddFindColorActionCommand}"/>
-                                <MenuItem Header="{DynamicResource EditorAddWait}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Clock}"
-                                          Command="{Binding AddWaitActionCommand}"/>
-                                <MenuItem Header="{DynamicResource EditorAddClick}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Bullseye}"
-                                          Command="{Binding AddMouseClickActionCommand}"/>
-                                <MenuItem Header="{DynamicResource EditorAddScroll}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.ArrowDown}"
-                                          Command="{Binding AddMouseScrollActionCommand}"/>
-                                <MenuItem Header="{DynamicResource EditorAddKeyboard}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Keyboard}"
-                                          Command="{Binding AddKeyPressActionCommand}"/>
-                                <MenuItem Header="{DynamicResource EditorAddExecuteMacro}"
-                                          helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"
-                                          Command="{Binding AddExecuteMacroActionCommand}" IsEnabled="{Binding HasMacroTargets}"
-                                          ToolTipService.ShowOnDisabled="True">
-                                    <MenuItem.Style>
-                                        <Style TargetType="MenuItem" BasedOn="{StaticResource EditorActionMenuItemStyle}">
-                                            <Style.Triggers>
-                                                <Trigger Property="IsEnabled" Value="False">
-                                                    <Setter Property="ToolTip" Value="{DynamicResource EditorNoMacroTargets}"/>
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </MenuItem.Style>
-                                </MenuItem>
-                            </ContextMenu>
-                        </Button.ContextMenu>
-                    </Button>
-
-                    <!-- 动作 ListBox -->
-                    <ListBox Grid.Row="1"
-                             x:Name="ActionListBox"
-                             ItemsSource="{Binding Actions}"
-                             SelectedItem="{Binding SelectedAction}"
-                             Style="{StaticResource ModernListBox}">
+                    <DockPanel IsEnabled="{Binding CanEdit}">
+                        <Button DockPanel.Dock="Right" Content="↷" Width="30" Style="{StaticResource TreeButton}" Command="{Binding RedoCommand}" ToolTip="{DynamicResource TreeRedo}"/>
+                        <Button DockPanel.Dock="Right" Content="↶" Width="30" Style="{StaticResource TreeButton}" Command="{Binding UndoCommand}" ToolTip="{DynamicResource TreeUndo}"/>
+                        <Button x:Name="AddActionButton" Margin="0,0,4,0"
+                                Content="{DynamicResource EditorAddAction}"
+                                Style="{StaticResource SmallButton}" Height="34" MinHeight="34" Padding="4,2"
+                                BorderBrush="{StaticResource PrimaryDarkBrush}"
+                                Foreground="{StaticResource PrimaryLightBrush}"
+                                helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.AddBox}"
+                                Click="OnAddActionClick" PreviewKeyDown="OnAddActionPreviewKeyDown">
+                            <Button.ContextMenu>
+                                <ContextMenu Placement="Bottom" VerticalOffset="2"
+                                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                             MinWidth="{Binding PlacementTarget.ActualWidth, RelativeSource={RelativeSource Self}}"
+                                             Style="{StaticResource EditorActionMenuStyle}">
+                                    <MenuItem Header="{DynamicResource EditorAddFindImage}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Search}"
+                                              Command="{Binding AddFindImageActionCommand}"/>
+                                    <MenuItem Header="{DynamicResource EditorAddFindColor}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.ColorsSwatch}"
+                                              Command="{Binding AddFindColorActionCommand}"/>
+                                    <MenuItem Header="{DynamicResource EditorAddWait}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Clock}"
+                                              Command="{Binding AddWaitActionCommand}"/>
+                                    <MenuItem Header="{DynamicResource EditorAddClick}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Bullseye}"
+                                              Command="{Binding AddMouseClickActionCommand}"/>
+                                    <MenuItem Header="{DynamicResource EditorAddScroll}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.ArrowDown}"
+                                              Command="{Binding AddMouseScrollActionCommand}"/>
+                                    <MenuItem Header="{DynamicResource EditorAddKeyboard}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Keyboard}"
+                                              Command="{Binding AddKeyPressActionCommand}"/>
+                                    <MenuItem Header="{DynamicResource EditorAddExecuteMacro}"
+                                              helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"
+                                              Command="{Binding AddExecuteMacroActionCommand}" IsEnabled="{Binding HasMacroTargets}"
+                                              ToolTipService.ShowOnDisabled="True">
+                                        <MenuItem.Style>
+                                            <Style TargetType="MenuItem" BasedOn="{StaticResource EditorActionMenuItemStyle}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter Property="ToolTip" Value="{DynamicResource EditorNoMacroTargets}"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </MenuItem.Style>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                    </DockPanel>
+                    <TextBlock Grid.Row="1" Text="{DynamicResource TreeLayout}" Margin="3,4,0,6">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasDraft}" Value="True"/>
+                                            <Condition Binding="{Binding ConsoleOpen}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Grid.Row="2" Text="{DynamicResource TreeEmpty}" Style="{StaticResource CaptionText}"
+                               TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="12"
+                               Visibility="{Binding EmptyTree, Converter={StaticResource BoolToVis}}"/>
+                    <ListBox Grid.Row="2" x:Name="ActionListBox" ItemsSource="{Binding Rows}" SelectionMode="Extended"
+                             SelectionChanged="NodeSelectionChanged" Style="{StaticResource ModernListBox}"
+                             AllowDrop="True" PreviewMouseLeftButtonDown="BeginNodeDrag" MouseMove="DragNode"
+                             DragOver="PreviewNodeDrop" DragLeave="ClearNodeDrop" Drop="DropNode">
                         <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource CompactListBoxItem}"/>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource CompactListBoxItem}">
+                                <Setter Property="Padding" Value="5,6"/>
+                                <Setter Property="Margin" Value="{Binding Indent}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding EffectiveEnabled}" Value="False">
+                                        <Setter Property="Opacity" Value="0.6"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Current}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource PrimaryDarkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis"
-                                               Style="{StaticResource BodyText}"/>
-                                    <TextBlock Text="{Binding Note}"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding Note}"
-                                               Margin="0,2,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Note}" Value="">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Note}" Value="{x:Null}">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
+                                <DockPanel Margin="4,0,0,0">
+                                    <Button DockPanel.Dock="Right" Content="{Binding FoldGlyph}" Width="25" MinHeight="24" Padding="0"
+                                            Visibility="{Binding Group, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource TreeButton}" ToolTip="{DynamicResource TreeFold}"
+                                            Command="{Binding DataContext.ToggleGroupCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"/>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource CaptionText}" Text="{Binding Number}" MinWidth="19" Margin="3,2,6,0"/>
+                                    <StackPanel ToolTip="{Binding Caption}">
+                                        <TextBlock Text="{Binding Caption}" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Alternate}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource PrimaryLightBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Group}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource PrimaryLightBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Current}" Value="True">
+                                                            <Setter Property="TextDecorations" Value="Underline"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding State}" Foreground="{StaticResource DangerBrush}" Style="{StaticResource CaptionText}"
+                                                   Visibility="{Binding Flagged, Converter={StaticResource BoolToVis}}"/>
+                                        <TextBlock Text="{Binding Note}" Style="{StaticResource CaptionText}" TextTrimming="CharacterEllipsis"
+                                                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </DockPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <!-- 动作操作按钮 -->
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,4">
-                        <Button helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.ArrowUp}" Style="{StaticResource IconButton}" Margin="0,0,4,0"
-                                Command="{Binding MoveUpCommand}" ToolTip="{DynamicResource EditorMoveUp}"/>
-                        <Button helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.ArrowDown}" Style="{StaticResource IconButton}" Margin="0,0,4,0"
-                                Command="{Binding MoveDownCommand}" ToolTip="{DynamicResource EditorMoveDown}"/>
-                        <Button helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Trash}"
-                                Command="{Binding RemoveActionCommand}" ToolTip="{DynamicResource EditorDeleteAction}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
-                                    <Setter Property="Background" Value="#311429"/>
-                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
-                                    <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
+                    <WrapPanel Grid.Row="3" IsEnabled="{Binding CanEdit}" Margin="0,6,0,0">
+                        <Button Content="▲" Command="{Binding MoveUpCommand}" ToolTip="{DynamicResource EditorMoveUp}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="▼" Command="{Binding MoveDownCommand}" ToolTip="{DynamicResource EditorMoveDown}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="{DynamicResource TreeCopy}" Command="{Binding CopyNodesCommand}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="{DynamicResource TreePaste}" Command="{Binding PasteNodesCommand}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="{DynamicResource EditorDeleteAction}" Foreground="{StaticResource DangerBrush}" Command="{Binding RemoveActionCommand}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="{Binding EnabledLabel}" Command="{Binding ToggleEnabledCommand}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="{Binding BreakpointLabel}" Command="{Binding BreakpointCommand}" Style="{StaticResource TreeButton}" ToolTip="{DynamicResource TreeDebugHelp}"/>
+                    </WrapPanel>
                 </Grid>
             </helpers:PixelBorder>
 
             <!-- 右侧: 属性面板 -->
-            <helpers:PixelBorder Grid.Column="2"
+            <helpers:PixelBorder Grid.Column="2" IsEnabled="{Binding CanEdit}"
                     Background="{StaticResource CardBrush}"
                     BorderBrush="{StaticResource BorderBrush}"
                     BorderThickness="2"
-                    Padding="16">
+                    Padding="12">
                 <Grid>
                     <!-- 未选中动作时的提示 -->
                     <TextBlock Text="{DynamicResource EditorSelectAction}"
@@ -272,10 +359,103 @@
                     </TextBlock>
 
                     <!-- 属性面板内容：单个 ScrollViewer，内部用 StackPanel 分别控制可见性 -->
-                    <ScrollViewer x:Name="ActionPropertiesScrollViewer" VerticalScrollBarVisibility="Auto"
+                    <ScrollViewer x:Name="ActionPropertiesScrollViewer" Binding.SourceUpdated="ParameterUpdated" VerticalScrollBarVisibility="Auto"
                                   Visibility="{Binding IsActionSelected, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <Grid>
+                            <StackPanel Visibility="{Binding HasFlow, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding FlowTitle}" Style="{StaticResource SectionTitleText}"/>
+                                <TextBlock Text="{Binding FlowHelp}" TextWrapping="Wrap" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                                <StackPanel Visibility="{Binding HasName, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding NameLabel}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding Flow.Name, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}" Style="{StaticResource ModernTextBox}" />
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding IsPlayback, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource NodeKindPlayback}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="PlaybackSelector" ItemsSource="{Binding Recordings}" SelectedValuePath="Id" SelectedValue="{Binding PlaybackId}" Height="32" Style="{StaticResource ModernComboBox}" ItemContainerStyle="{StaticResource ModernComboBoxItem}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding IsCall, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource TreeBlock}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <ComboBox ItemsSource="{Binding Blocks}" SelectedItem="{Binding BlockName}" Height="32" Style="{StaticResource ModernComboBox}" ItemContainerStyle="{StaticResource ModernComboBoxItem}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding IsLoop, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource TreeCount}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{DynamicResource EditorInfiniteHint}" Style="{StaticResource CaptionText}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBox Text="{Binding NodeCount, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" ToolTip="{DynamicResource EditorInfiniteTooltip}"/>
+                                    </DockPanel>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasInterval, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding IntervalLabel}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeIntervalMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" />
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasExpression, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <Expander x:Name="ExpressionPanel" Style="{StaticResource ImageMatchingExpander}" Header="{DynamicResource TreeExpression}" IsExpanded="True">
+                                        <StackPanel>
+                                            <TextBox Text="{Binding Flow.Expression, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}" Style="{StaticResource ModernTextBox}" x:Name="ExpressionEditor" TextWrapping="Wrap" MinHeight="56" VerticalContentAlignment="Top"/>
+                                            <WrapPanel Visibility="{Binding IsCondition, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                                                <Button Content="AND" Tag=" and " Style="{StaticResource TreeButton}" Click="InsertExpression"/>
+                                                <Button Content="OR" Tag=" or " Style="{StaticResource TreeButton}" Click="InsertExpression"/>
+                                                <Button Content="NOT" Tag="not " Style="{StaticResource TreeButton}" Click="InsertExpression"/>
+                                                <Button Content="==" Tag=" == " Style="{StaticResource TreeButton}" Click="InsertExpression"/>
+                                                <Button Content="~=" Tag=" ~= " Style="{StaticResource TreeButton}" Click="InsertExpression"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{DynamicResource TreeReference}" Style="{StaticResource LabelText}" Margin="0,6,0,3"/>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="{DynamicResource TreeInsert}" Click="InsertExpression" Style="{StaticResource TreeButton}"/>
+                                                <ComboBox x:Name="VariablePicker" ItemsSource="{Binding Variables}" Height="32" Style="{StaticResource ModernComboBox}" ItemContainerStyle="{StaticResource ModernComboBoxItem}"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{DynamicResource TreeExpressionHelp}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding TextLabel}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding Flow.Text, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}" Style="{StaticResource ModernTextBox}" TextWrapping="Wrap" MinHeight="72" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                                    <Button Content="{DynamicResource TreeFile}" Visibility="{Binding IsFile, Converter={StaticResource BoolToVis}}" Style="{StaticResource TreeButton}" Click="ChooseFile"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasWindowBinding, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <Button Content="{DynamicResource ImageChooseWindow}" Click="ChooseWindow" Style="{StaticResource TreeButton}"/>
+                                    <TextBlock Text="{Binding WindowDescription}" TextWrapping="Wrap" Style="{StaticResource CaptionText}"/>
+                                    <TextBlock Text="{DynamicResource TreeWindowHelp}" TextWrapping="Wrap" Style="{StaticResource CaptionText}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasPoint, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel><TextBlock Text="{DynamicResource EditorCoordinateX}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeX, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" /></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="{DynamicResource EditorCoordinateY}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeY, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" /></StackPanel>
+                                </Grid>
+                                    <Button Content="{DynamicResource EditorPickCoordinate}" Tag="Start" Click="PickFlowPoint" Margin="0,4,0,0" Style="{StaticResource TreeButton}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasSecondPoint, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel><TextBlock Text="{DynamicResource EditorCoordinateX}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeEndX, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" /></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="{DynamicResource EditorCoordinateY}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeEndY, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" /></StackPanel>
+                                </Grid>
+                                    <Button Content="{DynamicResource TreeEndPoint}" Tag="End" Click="PickFlowPoint" Margin="0,4,0,0" Style="{StaticResource TreeButton}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasMouseButton, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource TreeButtonLabel}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <ComboBox Height="32" Style="{StaticResource ModernComboBox}" SelectedValuePath="Tag" SelectedValue="{Binding Flow.Button, NotifyOnSourceUpdated=True}">
+                                        <ComboBoxItem Content="{DynamicResource EditorLeftClick}" Tag="{x:Static models:RecordedMouseButton.Left}" Style="{StaticResource ModernComboBoxItem}"/>
+                                        <ComboBoxItem Content="{DynamicResource EditorRightClick}" Tag="{x:Static models:RecordedMouseButton.Right}" Style="{StaticResource ModernComboBoxItem}"/>
+                                        <ComboBoxItem Content="{DynamicResource EditorMiddleClick}" Tag="{x:Static models:RecordedMouseButton.Middle}" Style="{StaticResource ModernComboBoxItem}"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasVirtualKey, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource EditorKeyboardKey}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <ComboBox ItemsSource="{Binding KeyboardKeys}" DisplayMemberPath="DisplayName" SelectedValuePath="VirtualKey" SelectedValue="{Binding Flow.VirtualKey, NotifyOnSourceUpdated=True}" Height="32" Style="{StaticResource ModernComboBox}" ItemContainerStyle="{StaticResource ModernComboBoxItem}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding IsWheel, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource TreeDelta}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeWheelDelta, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" />
+                                </StackPanel>
+                            </StackPanel>
                             <!-- 找图动作属性 -->
                             <StackPanel x:Name="FindImagePanel">
                                 <StackPanel.Style>
@@ -320,28 +500,53 @@
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,8,0">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SavesImage}" Value="True">
+                                                        <Setter Property="Grid.ColumnSpan" Value="2"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
                                         <TextBlock Text="{DynamicResource EditorOperation}" Style="{StaticResource LabelText}" TextWrapping="Wrap" Margin="0,4,0,6"/>
                                         <ComboBox x:Name="ImageOperationCombo" SelectedValue="{Binding Operation}" SelectedValuePath="Tag" Height="32" Style="{StaticResource ModernComboBox}"
                                                   AutomationProperties.Name="{DynamicResource EditorOperation}">
                                             <ComboBoxItem Content="{DynamicResource EditorLeftClick}" Tag="Click" Style="{StaticResource ModernComboBoxItem}"/>
                                             <ComboBoxItem Content="{DynamicResource EditorRightClick}" Tag="RightClick" Style="{StaticResource ModernComboBoxItem}"/>
                                             <ComboBoxItem Content="{DynamicResource EditorMoveTo}" Tag="MoveTo" Style="{StaticResource ModernComboBoxItem}"/>
+                                            <ComboBoxItem Content="{DynamicResource NodeSaveResult}" Tag="SaveResult" Style="{StaticResource ModernComboBoxItem}"/>
+                                            <ComboBoxItem Content="{DynamicResource NodeSaveAll}" Tag="SaveAll" Style="{StaticResource ModernComboBoxItem}"/>
                                         </ComboBox>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0" Visibility="{Binding DirectImage, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="{DynamicResource ImageTimeoutLabel}" Style="{StaticResource LabelText}" TextWrapping="Wrap" Margin="0,4,0,6"/>
                                         <TextBox x:Name="ImageTimeoutBox" Text="{Binding ImageTimeoutSecondsText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Height="32"/>
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="{DynamicResource ImageTimeoutHint}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,6"/>
-                                <TextBlock Text="{DynamicResource ImageNotFoundLabel}" Style="{StaticResource LabelText}" Margin="0,4,0,6"/>
-                                <ComboBox x:Name="ImageNotFoundCombo" SelectedValue="{Binding NotFoundBehavior, Mode=TwoWay}" SelectedValuePath="Tag"
-                                          AutomationProperties.Name="{DynamicResource ImageNotFoundLabel}" Height="32" Style="{StaticResource ModernComboBox}" Margin="0,0,0,6">
-                                    <ComboBoxItem Content="{DynamicResource ImageNotFoundStop}" Tag="{x:Static models:ImageNotFoundBehavior.Stop}" Style="{StaticResource ModernComboBoxItem}"/>
-                                    <ComboBoxItem Content="{DynamicResource ImageNotFoundSkip}" Tag="{x:Static models:ImageNotFoundBehavior.SkipStep}" Style="{StaticResource ModernComboBoxItem}"/>
-                                    <ComboBoxItem Content="{DynamicResource ImageNotFoundEndRound}" Tag="{x:Static models:ImageNotFoundBehavior.EndRound}" Style="{StaticResource ModernComboBoxItem}"/>
-                                </ComboBox>
-                                <TextBlock Text="{DynamicResource ImageEndRoundHint}" Margin="0,0,0,6" Style="{StaticResource EndRoundHintText}"/>
+                                <StackPanel Visibility="{Binding SavesImage, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource TreeVariable}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding FindImageAction.VariableName, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}" Style="{StaticResource ModernTextBox}" />
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel><TextBlock Text="{DynamicResource TreeAttempts}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeAttempts, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" /></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="{DynamicResource TreeRetry}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding NodeRetryIntervalMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" /></StackPanel>
+                                </Grid>
+                                    <TextBlock Text="{DynamicResource TreeRetryHelp}" TextWrapping="Wrap" Style="{StaticResource CaptionText}" Margin="0,4,0,6"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding DirectImage, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{DynamicResource ImageTimeoutHint}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                                    <TextBlock Text="{DynamicResource ImageNotFoundLabel}" Style="{StaticResource LabelText}" Margin="0,4,0,6"/>
+                                    <ComboBox x:Name="ImageNotFoundCombo" SelectedValue="{Binding NotFoundBehavior, Mode=TwoWay}" SelectedValuePath="Tag"
+                                              AutomationProperties.Name="{DynamicResource ImageNotFoundLabel}" Height="32" Style="{StaticResource ModernComboBox}" Margin="0,0,0,6">
+                                        <ComboBoxItem Content="{DynamicResource ImageNotFoundStop}" Tag="{x:Static models:ImageNotFoundBehavior.Stop}" Style="{StaticResource ModernComboBoxItem}"/>
+                                        <ComboBoxItem Content="{DynamicResource ImageNotFoundSkip}" Tag="{x:Static models:ImageNotFoundBehavior.SkipStep}" Style="{StaticResource ModernComboBoxItem}"/>
+                                        <ComboBoxItem Content="{DynamicResource ImageNotFoundEndRound}" Tag="{x:Static models:ImageNotFoundBehavior.EndRound}" Style="{StaticResource ModernComboBoxItem}"/>
+                                    </ComboBox>
+                                    <TextBlock Text="{DynamicResource ImageEndRoundHint}" Margin="0,0,0,6" Style="{StaticResource EndRoundHintText}"/>
+                                </StackPanel>
                                 <Expander x:Name="ImageAdvancedExpander" Header="{DynamicResource ImageAdvanced}" IsExpanded="{Binding ImageAdvancedExpanded}" Style="{StaticResource ImageMatchingExpander}">
                                     <StackPanel Margin="0,12,0,0">
                                         <WrapPanel>
@@ -546,6 +751,9 @@
                                     </StackPanel>
                                 </Grid>
 
+                                <Button Content="{DynamicResource TreePreview}" ToolTip="{DynamicResource TreePreviewHint}"
+                                        Style="{StaticResource TreeButton}" Click="PreviewCoordinate"
+                                        Visibility="{Binding UsesFixedClickPosition, Converter={StaticResource BoolToVis}}"/>
                                 <!-- 准星拾取按钮 -->
                                 <TextBlock Text="{DynamicResource EditorPickCoordinate}" Style="{StaticResource LabelText}" Margin="0,0,0,4"
                                            Visibility="{Binding UsesFixedClickPosition, Converter={StaticResource BoolToVis}}"/>
@@ -778,34 +986,140 @@
             </helpers:PixelBorder>
         </Grid>
 
-        <!-- 底部: 状态 + 按钮 -->
-        <Grid Grid.Row="2" Margin="8,12,8,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
+        <helpers:PixelBorder Grid.Row="2" Padding="12" Background="{StaticResource CardBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" Visibility="{Binding ScriptPane, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding IsPreview, Converter={StaticResource BoolToVis}}">
+                        <Button Content="{DynamicResource TreeSaveScript}" Command="{Binding SaveScriptCommand}" Style="{StaticResource TreeButton}"/>
+                        <Button Content="{DynamicResource TreeBack}" Command="{Binding ClosePreviewCommand}" Style="{StaticResource TreeButton}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding ScriptTitle}" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Bottom" Text="{DynamicResource TreeScriptHelp}" TextWrapping="Wrap" Style="{StaticResource CaptionText}" Margin="0,8,0,0"/>
+                <TextBox x:Name="ScriptEditor" Text="{Binding ScriptText, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsPreview}"
+                         AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="14"
+                         IsEnabled="{Binding ScriptEnabled}" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                         Style="{StaticResource ModernTextBox}"/>
+            </DockPanel>
+        </helpers:PixelBorder>
 
-            <TextBlock Grid.Column="0"
-                       Text="{Binding StatusMessage}"
-                       ToolTip="{Binding StatusMessage}"
-                       Style="{StaticResource StatusText}"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis"/>
-
-            <Button Grid.Column="1"
-                    Content="{DynamicResource CommonCancel}"
-                    helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Close}"
-                    Style="{StaticResource BaseButton}"
-                    MinWidth="100" Height="40" Padding="12,4" FontSize="12"
-                    Margin="0,0,8,0"
-                    Command="{Binding CancelCommand}"/>
-            <Button Grid.Column="2"
-                    Content="{DynamicResource EditorSave}"
-                    helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Save}"
-                    Style="{StaticResource PrimaryButton}"
-                    MinWidth="100" Height="40" Padding="12,4" FontSize="12"
-                    Command="{Binding SaveCommand}"/>
-        </Grid>
+        <DockPanel Grid.Row="3" Visibility="{Binding ConsoleOpen, Converter={StaticResource BoolToVis}}">
+            <Thumb x:Name="ConsoleResizeThumb" DockPanel.Dock="Top" Height="10" Cursor="SizeNS"
+                   DragDelta="ResizeConsole" ToolTip="{DynamicResource TreeConsoleResize}">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent">
+                            <Border x:Name="Grip" Width="72" Height="4" Background="{StaticResource BorderBrush}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Grip" Property="Background" Value="{StaticResource PrimaryLightBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Grip" Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+            <helpers:PixelBorder x:Name="ConsolePanel" Height="180" Padding="7"
+                                 Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3">
+                        <Button x:Name="ConsoleCloseButton" DockPanel.Dock="Right" Width="32" Margin="0,0,0,3" Padding="0"
+                                Style="{StaticResource TreeButton}" helpers:PixelIcon.Geometry="{StaticResource PixelCaptionCloseGlyph}"
+                                Command="{Binding ToggleConsoleCommand}" ToolTip="{DynamicResource TreeConsoleClose}"
+                                AutomationProperties.Name="{DynamicResource TreeConsoleClose}"/>
+                        <WrapPanel>
+                            <Button x:Name="ConsoleRunButton" Content="{DynamicResource TreeRun}" Command="{Binding RunCommand}"
+                                    Style="{StaticResource PrimaryButton}" ToolTip="{DynamicResource TreeInputHint}"
+                                    MinHeight="32" Padding="7,1" Margin="0,0,4,3"
+                                    helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"/>
+                            <Button x:Name="ConsolePauseButton" Command="{Binding PauseCommand}" Padding="7,1">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource TreeButton}">
+                                        <Setter Property="Content" Value="{DynamicResource TreePause}"/>
+                                        <Setter Property="helpers:PixelIcon.Geometry" Value="{StaticResource PauseGlyph}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                <Setter Property="Content" Value="{DynamicResource TreeContinue}"/>
+                                                <Setter Property="helpers:PixelIcon.Geometry" Value="{x:Null}"/>
+                                                <Setter Property="helpers:PixelIcon.Kind" Value="{x:Static iconPacks:PackIconPixelartIconsKind.Play}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="ConsoleStopButton" Style="{StaticResource ConsoleStopStyle}"/>
+                            <CheckBox x:Name="ConsoleDebugCheck" Style="{StaticResource ModernCheckBox}" VerticalAlignment="Center"
+                                      Margin="6,0,10,3" IsChecked="{Binding BreakpointsEnabled}" IsEnabled="{Binding CanEdit}"
+                                      Content="{DynamicResource TreeDebug}" ToolTip="{DynamicResource TreeDebugHelp}"/>
+                            <Button x:Name="ConsoleStepButton" Content="{DynamicResource TreeStep}" Command="{Binding StepCommand}"
+                                    Style="{StaticResource TreeButton}" ToolTip="{DynamicResource TreeDebugHelp}"/>
+                        </WrapPanel>
+                    </DockPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                        <DockPanel Margin="0,0,8,0">
+                            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource TreeLog}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="ConsoleLog" Text="{Binding RunLog, Mode=OneWay}" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                                     TextWrapping="Wrap" VerticalContentAlignment="Top" TextChanged="ScrollRunLog" Style="{StaticResource ModernTextBox}"/>
+                        </DockPanel>
+                        <DockPanel Grid.Column="1">
+                            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource TreeWatch}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="ConsoleVariables" Text="{Binding VariableWatch, Mode=OneWay}" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                                     TextWrapping="Wrap" VerticalContentAlignment="Top" Style="{StaticResource ModernTextBox}"/>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
+            </helpers:PixelBorder>
+        </DockPanel>
+        <DockPanel Grid.Row="4" Margin="4,6,4,4">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="{DynamicResource CommonCancel}" Command="{Binding CancelCommand}" Style="{StaticResource TreeButton}" MinWidth="70"/>
+                <Button Content="{DynamicResource EditorSave}" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" MinHeight="32" MinWidth="78" Padding="10,3"/>
+            </StackPanel>
+            <WrapPanel DockPanel.Dock="Left">
+                <Button x:Name="ConsoleButton" Content="{DynamicResource TreeConsole}" Command="{Binding ToggleConsoleCommand}"
+                        helpers:PixelIcon.Geometry="{StaticResource ConsoleGlyph}" Padding="7,1">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource TreeButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ConsoleOpen}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource PrimaryLightBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button x:Name="QuickStopButton" Style="{StaticResource ConsoleStopStyle}"
+                        Visibility="{Binding QuickStopVisible, Converter={StaticResource BoolToVis}}"/>
+                <Button Content="{DynamicResource TreeMore}" Click="ShowMore" Style="{StaticResource TreeButton}" IsEnabled="{Binding CanEdit}"
+                        Visibility="{Binding TreePane, Converter={StaticResource BoolToVis}}">
+                    <Button.ContextMenu>
+                        <ContextMenu Placement="Top" VerticalOffset="-2"
+                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                     Style="{StaticResource EditorActionMenuStyle}">
+                            <MenuItem Header="{DynamicResource TreeViewScript}"
+                                      helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Code}"
+                                      Command="{Binding ViewScriptCommand}"/>
+                            <MenuItem Header="{DynamicResource TreeSaveScript}"
+                                      helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Save}"
+                                      Command="{Binding SaveScriptCommand}"/>
+                            <MenuItem Header="{DynamicResource TreeSimpleExample}"
+                                      helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Mouse}"
+                                      Command="{Binding ExampleCommand}" CommandParameter="Simple"/>
+                            <MenuItem Header="{DynamicResource TreeReportExample}"
+                                      helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.File}"
+                                      Command="{Binding ExampleCommand}" CommandParameter="Report"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+            </WrapPanel>
+            <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" Margin="8,0,12,3"
+                       Style="{StaticResource StatusText}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
     </Grid>
 </UserControl>

@@ -76,6 +76,7 @@ public sealed class ImageMatchService : IDisposable
     private long _access;
     private bool _disposed;
     public int MatchTimeoutMs { get; set; } = 5000;
+    internal IImageFrameSource FrameSource => _frames;
 
     public ImageMatchService(ScreenCaptureService service, IImageFrameSource? frameSource = null)
     {
@@ -101,8 +102,11 @@ public sealed class ImageMatchService : IDisposable
         bool includeSnapshot = false, int? budgetMs = null) =>
         CaptureAndMatch(action, new SearchBudget(budgetMs ?? MatchTimeoutMs, cancellationToken), includeSnapshot, null);
 
+    internal MatchResult MatchCaptured(FindImageAction action, IImageFrameSource frames, CancellationToken token) =>
+        CaptureAndMatch(action, new SearchBudget(MatchTimeoutMs, token), false, null, frames);
+
     private MatchResult CaptureAndMatch(FindImageAction action, SearchBudget budget,
-        bool includeSnapshot, Action<BitmapSource, Rectangle>? captureCompleted)
+        bool includeSnapshot, Action<BitmapSource, Rectangle>? captureCompleted, IImageFrameSource? frames = null)
     {
         MatchResult result;
         BitmapSource? snapshot = null;
@@ -110,7 +114,7 @@ public sealed class ImageMatchService : IDisposable
         try
         {
             budget.Check();
-            using var frame = _frames.Capture(action.SearchScope);
+            using var frame = (frames ?? _frames).Capture(action.SearchScope);
             captureBounds = frame.Bounds;
             snapshot = includeSnapshot ? frame.CreateSnapshot() : null;
             budget.Check();
@@ -187,7 +191,8 @@ public sealed class ImageMatchService : IDisposable
                         width > searchGray.Width || height > searchGray.Height) continue;
                     var scaled = template.GetSize(width, height);
                     if (!scaled.Informative) continue;
-                    foreach (var peak in FindPeaks(searchGray, scaled, Math.Max(0.35, threshold - 0.25), budget))
+                    foreach (var peak in FindPeaks(searchGray, scaled, Math.Max(0.35, threshold - 0.25), budget,
+                                 content: pyramid.ContentBounds(pyramidFactor, budget)))
                     {
                         MergeHypothesis(hypotheses, new Hypothesis(
                             (peak.Location.X + width / 2.0) / factorX,
@@ -233,13 +238,14 @@ public sealed class ImageMatchService : IDisposable
             if (strongest != null) CopyCandidate(strongest, result);
             if (candidates.Count > 1)
                 result.SecondBestSimilarity = candidates.OrderByDescending(c => c.Similarity).Skip(1).First().Similarity;
-            if (action.SelectionMode == ImageSelectionMode.Unique && candidates.Count > 1)
+            if (action.Operation != "SaveAll" && action.SelectionMode == ImageSelectionMode.Unique && candidates.Count > 1)
             {
                 result.FailureReason = MatchFailureReason.Ambiguous;
                 result.ErrorMessage = Text("MatchMultipleCandidates");
                 return result;
             }
-            var index = action.SelectionMode == ImageSelectionMode.Ordered ? action.MatchIndex - 1 : 0;
+            var index = action.Operation != "SaveAll" && action.SelectionMode == ImageSelectionMode.Ordered
+                ? action.MatchIndex - 1 : 0;
             if (index < 0 || index >= candidates.Count) return result;
             CopyCandidate(candidates[index], result);
             result.Found = true;
@@ -335,11 +341,22 @@ public sealed class ImageMatchService : IDisposable
     }
 
     private static List<Peak> FindPeaks(Image<Gray, byte> source, TemplateImage template, double floor,
-        SearchBudget budget, int maximum = MaxPeaksPerScale, bool requireComplete = true)
+        SearchBudget budget, int maximum = MaxPeaksPerScale, bool requireComplete = true, Rectangle? content = null)
     {
         budget.Check();
+        var full = new Rectangle(Point.Empty, source.Size);
+        var area = content ?? full;
+        if (area.IsEmpty) return [];
+        // CCOEFF has no positive correlation for constant patches. Retain every window
+        // overlapping even a single non-background pixel, including edge-aligned matches.
+        if (area != full)
+        {
+            area.Inflate(template.Width - 1, template.Height - 1);
+            area.Intersect(full);
+        }
+        using var cropped = area == full ? null : new Mat(source.Mat, area);
         using var result = new Mat();
-        CvInvoke.MatchTemplate(source, template.Gray, result, TemplateMatchingType.CcoeffNormed,
+        CvInvoke.MatchTemplate(cropped ?? source.Mat, template.Gray, result, TemplateMatchingType.CcoeffNormed,
             template.HasMask ? template.Mask : null);
         if (template.HasMask)
         {
@@ -362,7 +379,7 @@ public sealed class ImageMatchService : IDisposable
                 if (requireComplete) throw new CandidateLimitExceededException();
                 break;
             }
-            peaks.Add(new Peak(location, Math.Clamp(maximumValue, 0, 1)));
+            peaks.Add(new Peak(new Point(area.X + location.X, area.Y + location.Y), Math.Clamp(maximumValue, 0, 1)));
             // Transparent/ignored padding is not part of the target and must not hide a neighbor.
             var radiusX = Math.Max(2, template.ValidBounds.Width / 2);
             var radiusY = Math.Max(2, template.ValidBounds.Height / 2);
@@ -533,7 +550,7 @@ public sealed class ImageMatchService : IDisposable
                Math.Abs(previous.Height - current.Height) <= Math.Max(3, previous.Height * 0.08);
     }
 
-    private MatchResult VerifyFreshFrame(FindImageAction action, MatchResult previous,
+    internal MatchResult VerifyFreshFrame(FindImageAction action, MatchResult previous,
         CancellationToken token, int budgetMs)
     {
         var budget = new SearchBudget(budgetMs, token, MatchTimeoutKind.VerificationBudget);
@@ -588,19 +605,6 @@ public sealed class ImageMatchService : IDisposable
         { return Failure(MatchFailureReason.InvalidTemplate, ex.Message); }
         catch (Exception ex) { return Failure(MatchFailureReason.CaptureFailed, ex.Message); }
         finally { if (entered) Monitor.Exit(_matchLock); }
-    }
-
-    public MatchResult[] FindAllMatches(string templatePath, double threshold = DefaultThreshold)
-    {
-        var result = FindImage(new FindImageAction
-        { ImagePath = templatePath, MatchThreshold = threshold, SelectionMode = ImageSelectionMode.Ordered });
-        if (!result.Found) return Array.Empty<MatchResult>();
-        return result.Candidates.Select(candidate =>
-        {
-            var match = new MatchResult { Found = true, Threshold = threshold, MatchMethod = result.MatchMethod };
-            CopyCandidate(candidate, match);
-            return match;
-        }).ToArray();
     }
 
     private PreparedTemplate GetTemplate(ImageTemplateVariant variant)
@@ -725,6 +729,7 @@ public sealed class ImageMatchService : IDisposable
     {
         private readonly Image<Gray, byte> _original;
         private readonly Dictionary<double, Image<Gray, byte>> _levels = new();
+        private readonly Dictionary<double, Rectangle> _bounds = new();
         public SourcePyramid(Image<Gray, byte> original) => _original = original;
         public Image<Gray, byte> Get(double factor)
         {
@@ -734,6 +739,28 @@ public sealed class ImageMatchService : IDisposable
                 Math.Max(1, (int)Math.Round(_original.Height * factor)), Inter.Area);
             _levels.Add(factor, resized);
             return resized;
+        }
+        public Rectangle ContentBounds(double factor, SearchBudget budget)
+        {
+            if (_bounds.TryGetValue(factor, out var cached)) return cached;
+            var image = Get(factor);
+            var data = image.Data;
+            var width = image.Width;
+            var height = image.Height;
+            var background = data[0, 0, 0];
+            int left = width, top = height, right = 0, bottom = 0;
+            for (var y = 0; y < height; y++)
+            {
+                if ((y & 63) == 0) budget.Check();
+                ReadOnlySpan<byte> row = MemoryMarshal.CreateReadOnlySpan(ref data[y, 0, 0], width);
+                var first = row.IndexOfAnyExcept(background);
+                if (first < 0) continue;
+                left = Math.Min(left, first);
+                if (right < width) right = Math.Max(right, row.LastIndexOfAnyExcept(background) + 1);
+                top = Math.Min(top, y);
+                bottom = y + 1;
+            }
+            return _bounds[factor] = bottom == 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right, bottom);
         }
         public void Dispose() { foreach (var image in _levels.Values) image.Dispose(); }
     }

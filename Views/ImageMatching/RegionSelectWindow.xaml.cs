@@ -1,4 +1,3 @@
-using System;
 using System.Drawing;
 using System.Windows;
 using System.Windows.Controls;
@@ -52,7 +51,6 @@ namespace Ming_AutoClicker.Views.ImageMatching
         private readonly int _screenX;
         private readonly int _screenY;
         private readonly System.Drawing.Bitmap _screenBitmap;
-        private System.Drawing.Rectangle? _selectedRegion;
 
         // 绘制状态
         private SelectionState _state = SelectionState.Drawing;
@@ -69,11 +67,6 @@ namespace Ming_AutoClicker.Views.ImageMatching
 
         // 手柄命中检测半径（像素）
         private const double HandleHitRadius = 8;
-
-        /// <summary>
-        /// 用户选中的截图区域（屏幕坐标），null 表示取消
-        /// </summary>
-        public System.Drawing.Rectangle? SelectedRegion => _selectedRegion;
 
         /// <summary>
         /// 裁剪后的截图（从原始屏幕截图中裁剪，不包含选区边框等覆盖层）
@@ -317,14 +310,14 @@ namespace Ming_AutoClicker.Views.ImageMatching
         {
             var rect = GetCurrentSelectionRect();
             var pixelRect = ToPixelRectangle(rect);
-            _selectedRegion = new System.Drawing.Rectangle(
+            var selectedRegion = new System.Drawing.Rectangle(
                 _screenX + pixelRect.X, _screenY + pixelRect.Y,
                 pixelRect.Width, pixelRect.Height);
 
             // 从原始屏幕截图裁剪选区（确保不包含选区边框、遮罩等覆盖层）
             CroppedScreenshot = CropBitmap(_screenBitmap, pixelRect);
 
-            SelectionCompleted?.Invoke(_selectedRegion);
+            SelectionCompleted?.Invoke(selectedRegion);
             Close();
         }
 
@@ -705,7 +698,6 @@ namespace Ming_AutoClicker.Views.ImageMatching
         /// </summary>
         private void CancelSelection()
         {
-            _selectedRegion = null;
             SelectionCompleted?.Invoke(null);
             Close();
         }

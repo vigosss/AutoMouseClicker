@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -10,6 +9,35 @@ namespace Ming_AutoClicker.Helpers
     /// </summary>
     public static class Win32Api
     {
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowEnabled(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool GetUserObjectInformation(IntPtr handle, int index,
+            System.Text.StringBuilder name, int size, out int needed);
+
+        [DllImport("user32.dll")]
+        private static extern bool CloseDesktop(IntPtr desktop);
+
+        // Do not send unattended input to the lock screen, a secure prompt or an inaccessible desktop.
+        public static bool IsInputDesktopAvailable()
+        {
+            const uint readObjects = 0x0001;
+            const int nameIndex = 2;
+            var desktop = OpenInputDesktop(0, false, readObjects);
+            if (desktop == IntPtr.Zero) return false;
+            try
+            {
+                var name = new System.Text.StringBuilder(256);
+                return GetUserObjectInformation(desktop, nameIndex, name, name.Capacity * sizeof(char), out _) &&
+                    string.Equals(name.ToString(), "Default", StringComparison.OrdinalIgnoreCase);
+            }
+            finally { CloseDesktop(desktop); }
+        }
+
         #region 热键相关
 
         /// <summary>
@@ -23,38 +51,6 @@ namespace Ming_AutoClicker.Helpers
         /// </summary>
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
-        /// <summary>
-        /// 热键修饰键
-        /// </summary>
-        [Flags]
-        public enum HotkeyModifiers : uint
-        {
-            None = 0,
-            Alt = 1,
-            Control = 2,
-            Shift = 4,
-            Win = 8
-        }
-
-        /// <summary>
-        /// 虚拟键码
-        /// </summary>
-        public enum VirtualKeyCodes : uint
-        {
-            F1 = 0x70,
-            F2 = 0x71,
-            F3 = 0x72,
-            F4 = 0x73,
-            F5 = 0x74,
-            F6 = 0x75,
-            F7 = 0x76,
-            F8 = 0x77,
-            F9 = 0x78,
-            F10 = 0x79,
-            F11 = 0x7A,
-            F12 = 0x7B
-        }
 
         /// <summary>
         /// 热键消息
@@ -100,31 +96,6 @@ namespace Ming_AutoClicker.Helpers
         #region 鼠标相关
 
         /// <summary>
-        /// 鼠标事件标志
-        /// </summary>
-        [Flags]
-        public enum MouseEventFlags : uint
-        {
-            Move = 0x0001,
-            LeftDown = 0x0002,
-            LeftUp = 0x0004,
-            RightDown = 0x0008,
-            RightUp = 0x0010,
-            MiddleDown = 0x0020,
-            MiddleUp = 0x0040,
-            XDown = 0x0080,
-            XUp = 0x0100,
-            Wheel = 0x0800,
-            Absolute = 0x8000
-        }
-
-        /// <summary>
-        /// 模拟鼠标事件
-        /// </summary>
-        [DllImport("user32.dll")]
-        public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint cButtons, uint dwExtraInfo);
-
-        /// <summary>
         /// 设置鼠标位置
         /// </summary>
         [DllImport("user32.dll")]
@@ -144,51 +115,6 @@ namespace Ming_AutoClicker.Helpers
         {
             public int X;
             public int Y;
-        }
-
-        /// <summary>
-        /// 执行鼠标左键点击
-        /// </summary>
-        public static bool LeftClick(int x, int y)
-        {
-            if (!SetCursorPos(x, y))
-            {
-                return false;
-            }
-
-            mouse_event((uint)MouseEventFlags.LeftDown, 0, 0, 0, 0);
-            mouse_event((uint)MouseEventFlags.LeftUp, 0, 0, 0, 0);
-            return true;
-        }
-
-        /// <summary>
-        /// 执行鼠标右键点击
-        /// </summary>
-        public static bool RightClick(int x, int y)
-        {
-            if (!SetCursorPos(x, y))
-            {
-                return false;
-            }
-
-            mouse_event((uint)MouseEventFlags.RightDown, 0, 0, 0, 0);
-            mouse_event((uint)MouseEventFlags.RightUp, 0, 0, 0, 0);
-            return true;
-        }
-
-        /// <summary>
-        /// 执行鼠标中键点击
-        /// </summary>
-        public static bool MiddleClick(int x, int y)
-        {
-            if (!SetCursorPos(x, y))
-            {
-                return false;
-            }
-
-            mouse_event((uint)MouseEventFlags.MiddleDown, 0, 0, 0, 0);
-            mouse_event((uint)MouseEventFlags.MiddleUp, 0, 0, 0, 0);
-            return true;
         }
 
         #endregion
@@ -278,20 +204,6 @@ namespace Ming_AutoClicker.Helpers
             return bitmap;
         }
 
-        /// <summary>
-        /// 从屏幕捕获 Bitmap（仅主屏幕）
-        /// </summary>
-        public static System.Drawing.Bitmap CaptureMainScreen()
-        {
-            var size = GetMainScreenSize();
-            var bitmap = new System.Drawing.Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-            using (var g = System.Drawing.Graphics.FromImage(bitmap))
-            {
-                g.CopyFromScreen(0, 0, 0, 0, size);
-            }
-            return bitmap;
-        }
-
         #endregion
 
         #region GDI 相关
@@ -329,12 +241,6 @@ namespace Ming_AutoClicker.Helpers
         /// </summary>
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
-
-        /// <summary>
-        /// 获取窗口矩形
-        /// </summary>
-        [DllImport("user32.dll")]
-        public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
         /// <summary>
         /// 矩形结构

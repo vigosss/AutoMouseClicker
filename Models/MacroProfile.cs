@@ -1,4 +1,3 @@
-using System;
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 using Ming_AutoClicker.Services;
@@ -10,6 +9,12 @@ namespace Ming_AutoClicker.Models
     /// </summary>
     public class MacroProfile
     {
+        public const int CurrentSchemaVersion = 2;
+        public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+
+        /// <summary>Null selects the visual tree. A script may retain its host action bindings.</summary>
+        public string? Script { get; set; }
+
         /// <summary>
         /// 唯一标识
         /// </summary>
@@ -39,6 +44,9 @@ namespace Ming_AutoClicker.Models
         /// 动作列表
         /// </summary>
         public ObservableCollection<MacroAction> Actions { get; set; } = new();
+
+        [JsonIgnore] public int NodeCount => MacroTree.Flatten(Actions).Count();
+        [JsonIgnore] public bool IsScript => Script != null;
 
         /// <summary>
         /// 是否启用循环执行
@@ -74,6 +82,8 @@ namespace Ming_AutoClicker.Models
         {
             var clone = new MacroProfile
             {
+                SchemaVersion = SchemaVersion,
+                Script = Script,
                 Id = Id,
                 Name = Name,
                 CreatedAt = CreatedAt,

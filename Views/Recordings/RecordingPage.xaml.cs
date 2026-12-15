@@ -8,36 +8,39 @@ namespace Ming_AutoClicker.Views.Recordings;
 
 public partial class RecordingPage : UserControl
 {
-    private RecordingButtonPress? _buttonPress;
-
     public RecordingPage()
     {
         InitializeComponent();
+        TrackControlPress(StartButton);
+    }
+
+    private void TrackControlPress(Button button)
+    {
+        RecordingButtonPress? press = null;
+        void SetPress(uint key) => button.CommandParameter =
+            DataContext is RecordingPageViewModel { State: RecordingState.Recording } && press?.VirtualKey == key
+                ? press : null;
+        void ClearPress(object sender, RoutedEventArgs e) => button.CommandParameter = null;
+
         // ButtonBase executes the command on mouse release, Space release or Enter press.
-        StartButton.PreviewMouseLeftButtonDown += (_, e) => _buttonPress = new(e.Timestamp);
-        StartButton.PreviewMouseLeftButtonUp += (_, _) => SetFinishPress(0);
-        StartButton.PreviewKeyDown += (_, e) =>
+        button.PreviewMouseLeftButtonDown += (_, e) => press = new(e.Timestamp);
+        button.PreviewMouseLeftButtonUp += (_, _) => SetPress(0);
+        button.PreviewKeyDown += (_, e) =>
         {
             if (e.Key is not (Key.Space or Key.Return)) return;
             var key = (uint)KeyInterop.VirtualKeyFromKey(e.Key);
-            if (!e.IsRepeat) _buttonPress = new(e.Timestamp, key);
-            if (e.Key == Key.Return) SetFinishPress(key);
+            if (!e.IsRepeat) press = new(e.Timestamp, key);
+            if (e.Key == Key.Return) SetPress(key);
         };
-        StartButton.PreviewKeyUp += (_, e) =>
+        button.PreviewKeyUp += (_, e) =>
         {
-            if (e.Key == Key.Space) SetFinishPress((uint)KeyInterop.VirtualKeyFromKey(e.Key));
+            if (e.Key == Key.Space) SetPress((uint)KeyInterop.VirtualKeyFromKey(e.Key));
         };
-        StartButton.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(ClearFinishPress), true);
-        StartButton.AddHandler(KeyDownEvent, new KeyEventHandler(ClearFinishPress), true);
-        StartButton.AddHandler(KeyUpEvent, new KeyEventHandler(ClearFinishPress), true);
-        StartButton.LostKeyboardFocus += (_, _) => _buttonPress = null;
+        button.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(ClearPress), true);
+        button.AddHandler(KeyDownEvent, new KeyEventHandler(ClearPress), true);
+        button.AddHandler(KeyUpEvent, new KeyEventHandler(ClearPress), true);
+        button.LostKeyboardFocus += (_, _) => press = null;
     }
-
-    private void SetFinishPress(uint virtualKey) =>
-        StartButton.CommandParameter = DataContext is RecordingPageViewModel { IsRecording: true } &&
-            _buttonPress?.VirtualKey == virtualKey ? _buttonPress : null;
-
-    private void ClearFinishPress(object sender, RoutedEventArgs e) => StartButton.CommandParameter = null;
 
     private void OnItemRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
 

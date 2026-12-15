@@ -49,12 +49,14 @@
     </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12">
+        <WrapPanel Margin="0,0,0,10">
             <Button Content="{DynamicResource RecordingImport}" Style="{StaticResource SmallButton}" Command="{Binding ImportCommand}" Margin="0,0,8,0" helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Download}"/>
             <Button Content="{DynamicResource RecordingExport}" Style="{StaticResource SmallButton}" Command="{Binding ExportCommand}" Margin="0,0,8,0" helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Upload}"/>
             <Button Content="{DynamicResource RecordingHelp}" Style="{StaticResource SmallButton}" Command="{Binding HelpCommand}" Margin="0,0,8,0" helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.InfoBox}"/>
             <Button x:Name="ClearSelectionButton" Content="{DynamicResource RecordingCancelSelection}" Style="{StaticResource SmallButton}" Command="{Binding ClearSelectionCommand}" helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Close}"/>
-        </StackPanel>
+            <Button x:Name="ConvertToMacroButton" Content="{DynamicResource InputConvert}" Command="{Binding ConvertToMacroCommand}"
+                    ToolTip="{DynamicResource InputConvertHint}" Style="{StaticResource SmallButton}" Margin="8,0,0,0"/>
+        </WrapPanel>
         <ListBox x:Name="RecordingsList" Grid.Row="1" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" IsEnabled="{Binding IsIdle}" Style="{StaticResource PageListBox}"
                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
             <ListBox.ItemContainerStyle>
@@ -102,11 +104,27 @@
         <helpers:PixelBorder x:Name="RecordingFooter" Grid.Row="2" Style="{StaticResource PageActionFooter}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="8"/><RowDefinition Height="32"/></Grid.RowDefinitions>
-                <Button x:Name="StartButton" Content="{Binding StartButtonText}" Command="{Binding PrimaryActionCommand}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="1.4*" MinWidth="344"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BindWindowButton" Content="{DynamicResource InputBind}" Command="{Binding BindWindowCommand}"
+                        ToolTip="{Binding BindWindowTooltip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource SmallButton}"/>
+                <Button x:Name="UnbindWindowButton" Grid.Column="1" Content="{DynamicResource InputUnbind}" Command="{Binding UnbindWindowCommand}"
+                        ToolTip="{Binding UnbindWindowTooltip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource SmallButton}" Margin="8,0,0,0"/>
+                <TextBlock x:Name="TargetSummaryText" Grid.Column="2" Text="{Binding TargetSummary}" ToolTip="{Binding TargetSummary}"
+                           TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="12,0"/>
+                <Button x:Name="StartButton" Grid.Column="3" Command="{Binding PrimaryActionCommand}" Padding="8,4">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Setter Property="Content" Value="{Binding PrimaryActionText}"/>
                             <Setter Property="helpers:PixelIcon.Geometry" Value="{StaticResource RecordGlyph}"/>
                             <Style.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Content" Value="{Binding StartButtonText}"/>
+                                </Trigger>
                                 <DataTrigger Binding="{Binding HasSelection}" Value="True">
                                     <Setter Property="Background" Value="{StaticResource SuccessBrush}"/>
                                     <Setter Property="BorderBrush" Value="#A8C9B2"/>
@@ -125,7 +143,7 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <Grid Grid.Row="2">
+                <Grid Grid.Row="2" Grid.ColumnSpan="4">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="168"/><ColumnDefinition Width="4*" MaxWidth="576"/></Grid.ColumnDefinitions>
                     <Grid x:Name="StatusPanel" Margin="0,0,8,0" VerticalAlignment="Center">
                         <Grid.Style>

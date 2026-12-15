@@ -1,12 +1,8 @@
-using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Collections.Generic;
 using Emgu.CV;
-using Emgu.CV.CvEnum;
 using Emgu.CV.Structure;
-using Ming_AutoClicker.Helpers;
 using Ming_AutoClicker.Models;
 
 namespace Ming_AutoClicker.Services
@@ -19,7 +15,6 @@ namespace Ming_AutoClicker.Services
         private readonly string _screenshotDirectory;
         private bool _disposed;
 
-
         public ScreenCaptureService(string? screenshotDirectory = null)
         {
             // 截图存储目录
@@ -30,17 +25,6 @@ namespace Ming_AutoClicker.Services
             {
                 Directory.CreateDirectory(_screenshotDirectory);
             }
-        }
-
-        /// <summary>
-        /// 捕获全屏截图
-        /// </summary>
-        /// <returns>截图的 Emgu.CV Image 对象</returns>
-        public Image<Bgr, byte> CaptureFullScreen()
-        {
-            // 捕获整个虚拟桌面，包含主屏和所有外接显示器。
-            var (x, y, width, height) = Win32Api.GetVirtualScreenBounds();
-            return CaptureRegion(x, y, width, height);
         }
 
         /// <summary>
@@ -73,17 +57,6 @@ namespace Ming_AutoClicker.Services
                 // 转换完成后释放 Bitmap
                 bitmap.Dispose();
             }
-        }
-
-        /// <summary>
-        /// 捕获全屏并保存到文件
-        /// </summary>
-        /// <param name="fileName">文件名（不含路径）</param>
-        /// <returns>保存的文件路径</returns>
-        public string CaptureAndSave(string? fileName = null)
-        {
-            using var image = CaptureFullScreen();
-            return SaveImage(image, fileName);
         }
 
         /// <summary>
@@ -238,29 +211,6 @@ namespace Ming_AutoClicker.Services
         }
 
         /// <summary>
-        /// 删除截图文件
-        /// </summary>
-        /// <param name="fileName">文件名或相对路径</param>
-        /// <returns>是否删除成功</returns>
-        public bool DeleteScreenshot(string fileName)
-        {
-            var filePath = Path.IsPathRooted(fileName)
-                ? fileName
-                : Path.Combine(_screenshotDirectory, fileName);
-
-            // 验证路径安全性
-            var fullPath = EnsurePathInsideScreenshotDirectory(filePath, fileName);
-
-            if (File.Exists(fullPath))
-            {
-                File.Delete(fullPath);
-                return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
         /// 获取所有截图文件
         /// </summary>
         /// <returns>截图文件路径列表</returns>
@@ -282,7 +232,7 @@ namespace Ming_AutoClicker.Services
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var profile in profiles)
             {
-                foreach (var action in profile.Actions)
+                foreach (var action in MacroTree.Flatten(profile.Actions))
                 {
                     if (action is not FindImageAction findImage)
                         continue;

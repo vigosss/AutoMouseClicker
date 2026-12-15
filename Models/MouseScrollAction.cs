@@ -38,14 +38,5 @@ public sealed class MouseScrollAction : MacroAction
 
     public override string ToString() => GetDescription();
 
-    public override MouseScrollAction Clone() => new()
-    {
-        Order = Order,
-        Note = Note,
-        Direction = Direction,
-        Notches = Notches,
-        PositionMode = PositionMode,
-        X = X,
-        Y = Y
-    };
+    public override MouseScrollAction Clone() => (MouseScrollAction)base.Clone();
 }

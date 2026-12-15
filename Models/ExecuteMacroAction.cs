@@ -30,12 +30,5 @@ public sealed class ExecuteMacroAction : MacroAction
 
     public override string ToString() => GetDescription();
 
-    public override ExecuteMacroAction Clone() => new()
-    {
-        Order = Order,
-        Note = Note,
-        TargetMacroId = TargetMacroId,
-        TargetMacroName = TargetMacroName,
-        Mode = Mode
-    };
+    public override ExecuteMacroAction Clone() => (ExecuteMacroAction)base.Clone();
 }

@@ -1,0 +1,162 @@
+<Window x:Class="Ming_AutoClicker.Views.AutoClick.AutoClickOptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource InputOptions}" Style="{StaticResource PixelWindow}" Width="688" Height="708"
+        MinWidth="520" MinHeight="360" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBox}">
+            <Setter Property="Width" Value="86"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Margin" Value="6,0,10,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="RadioButton" BasedOn="{StaticResource ModernRadioButton}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource ModernCheckBox}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+        </Style>
+        <Style TargetType="WrapPanel">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource SectionTitleText}">
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="CenterLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="HelpLine" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Divider" TargetType="Border">
+            <Setter Property="Height" Value="2"/>
+            <Setter Property="Background" Value="{StaticResource BorderLightBrush}"/>
+            <Setter Property="Margin" Value="0,12"/>
+        </Style>
+        <Style x:Key="Feedback" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="MaxHeight" Value="56"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Bottom">
+            <Border Style="{StaticResource Divider}"/>
+            <TextBlock x:Name="ErrorLabel" Style="{StaticResource Feedback}" Foreground="{StaticResource DangerBrush}"/>
+            <TextBlock x:Name="TestResultLabel" Style="{StaticResource Feedback}" Foreground="{StaticResource PrimaryBrush}"/>
+            <DockPanel>
+                <Button x:Name="StopTestButton" Content="{DynamicResource InputTestStop}" Visibility="Collapsed"
+                        Style="{StaticResource DangerButton}" Click="OnStopTest"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="CancelButton" Content="{DynamicResource CommonCancel}" IsCancel="True"
+                            Style="{StaticResource GhostButton}" Margin="0,0,8,0"/>
+                    <Button x:Name="SaveButton" Content="{DynamicResource CommonConfirm}" IsDefault="True"
+                            Style="{StaticResource PrimaryButton}" Click="OnSave"/>
+                </StackPanel>
+            </DockPanel>
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="SettingsPanel">
+                <TextBlock Text="{DynamicResource InputTiming}" Style="{StaticResource Section}"/>
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Width="92" Text="{DynamicResource AutoClickInterval}" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="IntervalInput" AutomationProperties.Name="{DynamicResource AutoClickInterval}"
+                                 ToolTip="{DynamicResource InputRange}"/>
+                        <TextBlock Text="ms" Style="{StaticResource CenterLabel}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="RateLabel" Margin="16,0,0,0" Style="{StaticResource SectionTitleText}"
+                               VerticalAlignment="Center" ToolTip="{DynamicResource InputRange}"/>
+                </WrapPanel>
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
+                        <TextBlock Width="92" Text="{DynamicResource InputCount}" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="CountInput" AutomationProperties.Name="{DynamicResource InputCount}"/>
+                        <TextBlock Text="{DynamicResource EditorInfiniteHint}" Style="{StaticResource HelpLine}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" ToolTip="{DynamicResource InputTimingHint}">
+                        <TextBlock Text="{DynamicResource InputHold}" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="HoldInput" AutomationProperties.Name="{DynamicResource InputHold}"/>
+                        <TextBlock Text="ms" Style="{StaticResource CenterLabel}"/>
+                    </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                    <CheckBox x:Name="RandomInterval" Content="{DynamicResource InputRandomTime}"/>
+                    <StackPanel x:Name="RandomIntervalFields" Orientation="Horizontal">
+                        <TextBox x:Name="MinimumInput" AutomationProperties.Name="{DynamicResource InputMinimum}"
+                                 ToolTip="{DynamicResource InputMinimum}"/>
+                        <TextBlock Text="–" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="MaximumInput" AutomationProperties.Name="{DynamicResource InputMaximum}"
+                                 ToolTip="{DynamicResource InputMaximum}"/>
+                        <TextBlock Text="ms" Style="{StaticResource CenterLabel}"/>
+                    </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBlock Width="92" Margin="0,0,6,0" Text="{DynamicResource InputMode}" Style="{StaticResource CenterLabel}"/>
+                    <RadioButton x:Name="CpuMode" GroupName="Timing" Content="{DynamicResource InputCpu}"/>
+                    <RadioButton x:Name="PrecisionMode" GroupName="Timing" Content="{DynamicResource InputPrecision}"/>
+                </WrapPanel>
+                <TextBlock Text="{DynamicResource InputPrecisionHint}" Style="{StaticResource HelpLine}"/>
+
+                <Border Style="{StaticResource Divider}"/>
+                <TextBlock Text="{DynamicResource InputPosition}" Style="{StaticResource Section}"/>
+                <WrapPanel>
+                    <RadioButton x:Name="FollowMode" GroupName="Position" Content="{DynamicResource InputFollow}"/>
+                    <RadioButton x:Name="FixedMode" GroupName="Position" Content="{DynamicResource InputFixed}"/>
+                </WrapPanel>
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsChecked,ElementName=FixedMode}">
+                        <TextBlock Text="X" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="PositionX" AutomationProperties.Name="X"/>
+                        <TextBlock Text="Y" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="PositionY" AutomationProperties.Name="Y"/>
+                        <TextBlock Text="px" Style="{StaticResource CenterLabel}"/>
+                    </StackPanel>
+                    <Button x:Name="PickButton" Content="{DynamicResource EditorPickCoordinate}"
+                            Style="{StaticResource SmallButton}" Margin="16,0,0,0" Click="OnPick"/>
+                </WrapPanel>
+                <WrapPanel Margin="0">
+                    <CheckBox x:Name="RandomPosition" Content="{DynamicResource InputRandomPosition}"/>
+                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsChecked,ElementName=RandomPosition}">
+                        <TextBlock Text="X ±" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="RadiusX" AutomationProperties.Name="X ±"/>
+                        <TextBlock Text="Y ±" Style="{StaticResource CenterLabel}"/>
+                        <TextBox x:Name="RadiusY" AutomationProperties.Name="Y ±"/>
+                        <TextBlock Text="px" Style="{StaticResource CenterLabel}"/>
+                    </StackPanel>
+                </WrapPanel>
+
+                <Border Style="{StaticResource Divider}"/>
+                <TextBlock Text="{DynamicResource InputWindowSection}" Style="{StaticResource Section}"/>
+                <DockPanel Margin="0,0,0,8">
+                    <Button x:Name="BindButton" Content="{DynamicResource InputBindTarget}" Click="OnBind"
+                            Style="{StaticResource SmallButton}" Margin="0,0,8,0"/>
+                    <Button x:Name="UnbindButton" Content="{DynamicResource InputUnbind}" Click="OnUnbind"
+                            Style="{StaticResource SmallButton}" Margin="0,0,12,0"/>
+                    <TextBlock x:Name="Target" Style="{StaticResource CenterLabel}" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
+                <DockPanel MinHeight="36" Margin="0,0,0,8">
+                    <CheckBox x:Name="BackgroundMode" Content="{DynamicResource InputBackground}"/>
+                    <Button x:Name="TestClickButton" Content="{DynamicResource InputTest}" Style="{StaticResource SmallButton}"
+                            Click="OnTest" Visibility="Collapsed" ToolTip="{DynamicResource InputTestOnce}"/>
+                    <TextBlock x:Name="TestClickHint" Text="{DynamicResource InputTestOnce}" Style="{StaticResource HelpLine}"
+                               Margin="12,0,0,0" Visibility="{Binding Visibility,ElementName=TestClickButton}"/>
+                </DockPanel>
+                <TextBlock Text="{DynamicResource InputWindowHint}" Style="{StaticResource HelpLine}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

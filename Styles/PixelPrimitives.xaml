@@ -4,7 +4,6 @@
                     xmlns:helpers="clr-namespace:Ming_AutoClicker.Helpers"
                     xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks">
     <sys:Double x:Key="PixelBodySize">12</sys:Double>
-    <sys:Double x:Key="PixelTitleSize">24</sys:Double>
     <Thickness x:Key="PixelStroke">2</Thickness>
     <sys:Double x:Key="PixelGap">4</sys:Double>
     <sys:Double x:Key="PixelIconSize">24</sys:Double>

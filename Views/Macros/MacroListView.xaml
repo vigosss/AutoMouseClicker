@@ -6,19 +6,35 @@
              xmlns:helpers="clr-namespace:Ming_AutoClicker.Helpers">
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
+        <StackPanel x:Name="MacroToolbar" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12"
+                    IsEnabled="{Binding IsNotExecuting}">
+            <Button Content="{DynamicResource MacroCreate}" Style="{StaticResource SmallButton}" Margin="0,0,8,0"
+                    helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.AddBox}"
+                    Command="{Binding CreateMacroCommand}"/>
+            <Button Content="{DynamicResource MacroImport}" Style="{StaticResource SmallButton}" Margin="0,0,8,0"
+                    helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Download}"
+                    Command="{Binding ImportMacroCommand}"/>
+            <Button Content="{DynamicResource MacroExport}" Style="{StaticResource SmallButton}"
+                    helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Upload}"
+                    ToolTip="{DynamicResource MacroPackageExportHint}" Command="{Binding ExportMacroCommand}"/>
+        </StackPanel>
+
         <!-- 宏列表 -->
-        <ListBox Grid.Row="0"
+        <ListBox Grid.Row="1"
                  x:Name="MacroListBox"
                  ItemsSource="{Binding Macros}"
                  SelectedItem="{Binding SelectedMacro}"
                  IsEnabled="{Binding IsNotExecuting}"
                  Style="{StaticResource PageListBox}">
             <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem" BasedOn="{StaticResource CardListBoxItem}"/>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource CardListBoxItem}">
+                    <EventSetter Event="RequestBringIntoView" Handler="OnItemRequestBringIntoView"/>
+                </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type models:MacroProfile}">
@@ -35,7 +51,7 @@
                                        TextTrimming="CharacterEllipsis"/>
                             <TextBlock x:Name="MacroMetadata" Style="{StaticResource CaptionText}"
                                        Margin="0,4,0,0" TextWrapping="Wrap">
-                                <Run Text="{Binding Actions.Count, Mode=OneWay}"/>
+                                <Run Text="{Binding NodeCount, Mode=OneWay}"/>
                                 <Run Text="{DynamicResource MacroActionCountSuffix}"/>
                                 <Run Text=" · "/>
                                 <Run x:Name="MacroRunCount" Text="{Binding RunCountText, Mode=OneWay}"/>
@@ -56,10 +72,21 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <Button Content="{DynamicResource MacroEdit}" Style="{StaticResource GhostButton}" Margin="0,0,4,0"
+                            <Button Margin="0,0,4,0"
                                     helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Edit}"
                                     Click="OnEditClick" Tag="{Binding}"
-                                    IsEnabled="{Binding DataContext.IsNotExecuting, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                    IsEnabled="{Binding DataContext.IsNotExecuting, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Setter Property="Content" Value="{DynamicResource MacroEdit}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsScript}" Value="True">
+                                                <Setter Property="Content" Value="{DynamicResource TreeEditScript}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button Content="{DynamicResource MacroItemHotkey}" Style="{StaticResource GhostButton}" Margin="0,0,4,0" Click="OnHotkeyClick"
                                     helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.Keyboard}"/>
                             <Button Content="{DynamicResource MacroDuplicate}" Style="{StaticResource GhostButton}" Margin="0,0,4,0"
@@ -74,29 +101,17 @@
             </ListBox.ItemTemplate>
         </ListBox>
 
-        <helpers:PixelBorder x:Name="MacroFooter" Grid.Row="1" Style="{StaticResource PageActionFooter}">
+        <helpers:PixelBorder x:Name="MacroFooter" Grid.Row="2" Height="Auto" Style="{StaticResource PageActionFooter}">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="40"/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition Height="32"/>
-                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.ColumnSpan="2"
-                        Content="{DynamicResource MacroCreate}"
-                        helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.AddBox}"
-                        Style="{StaticResource PrimaryButton}"
-                        Command="{Binding CreateMacroCommand}"/>
-
-                <TextBlock Grid.Row="2"
-                           Text="{Binding MacroHotkeyHintText}"
+                <TextBlock Text="{Binding MacroHotkeyHintText}"
                            Style="{StaticResource CaptionText}" TextWrapping="Wrap"
                            VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Button x:Name="MacroPrimaryActionButton" Grid.Row="2" Grid.Column="1"
+                <Button x:Name="MacroPrimaryActionButton" Grid.Column="1"
                         Width="128" MinHeight="32" Padding="12,0" Command="{Binding MacroPrimaryActionCommand}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource SuccessButton}">

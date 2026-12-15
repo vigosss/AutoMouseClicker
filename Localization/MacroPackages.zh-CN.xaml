@@ -1,0 +1,15 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="MacroImport">导入</sys:String>
+    <sys:String x:Key="MacroExport">导出</sys:String>
+    <sys:String x:Key="MacroPackageExportHint">导出选中的宏、关联宏和找图模板。分享前请检查图片内容。</sys:String>
+    <sys:String x:Key="MacroPackageFilter">宏包 (*.zip)|*.zip</sys:String>
+    <sys:String x:Key="MacroPackageImported">已导入 {0} 个宏，已选中“{1}”。</sys:String>
+    <sys:String x:Key="MacroPackageExported">已导出宏包“{0}”。</sys:String>
+    <sys:String x:Key="MacroPackageImportError">导入宏包失败</sys:String>
+    <sys:String x:Key="MacroPackageExportError">导出宏包失败</sys:String>
+    <sys:String x:Key="MacroPackageInvalid">宏包格式无效。请选择本程序导出的完整 ZIP 文件。</sys:String>
+    <sys:String x:Key="MacroPackageInvalidImage">找图模板无效或缺失（{0}）。</sys:String>
+    <sys:String x:Key="MacroPackageTooLarge">宏包内容过多或模板图片过大，请拆分宏或缩小图片。</sys:String>
+</ResourceDictionary>

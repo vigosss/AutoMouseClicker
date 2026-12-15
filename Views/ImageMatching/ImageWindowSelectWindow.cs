@@ -9,14 +9,16 @@ public sealed class ImageWindowSelectWindow : Window
     private readonly ListBox _windows = new();
     public ImageWindowInfo? SelectedWindow => _windows.SelectedItem as ImageWindowInfo;
 
-    public ImageWindowSelectWindow()
+    public ImageWindowSelectWindow() : this("ImageChooseWindowHint") { }
+
+    public ImageWindowSelectWindow(string hintResourceKey)
     {
         SetResourceReference(TitleProperty, "ImageChooseWindow");
         SetResourceReference(StyleProperty, "PixelWindow");
         Width = 620; Height = 420; MinWidth = 420; MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new DockPanel { Margin = new Thickness(16) };
-        var hint = TemplateEditWindow.Text("ImageChooseWindowHint");
+        var hint = TemplateEditWindow.Text(hintResourceKey);
         hint.Margin = new Thickness(0, 0, 0, 12);
         DockPanel.SetDock(hint, Dock.Top); root.Children.Add(hint);
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };

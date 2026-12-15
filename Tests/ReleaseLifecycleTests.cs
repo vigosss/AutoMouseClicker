@@ -286,6 +286,7 @@ internal static partial class Program
                     idle.TrySetResult();
             };
             var strings = LocalizationService.Current;
+            Equal(strings.GetString("HotkeyDisabled"), vm.ActiveHotkeyDescription);
             Equal(strings.GetString("HotkeyMacroHintDisabled"), vm.MacroHotkeyHintText);
             command.Execute(null);
             Check(vm.IsMacroSessionActive && !vm.IsExecuting && command.CanExecute(null));

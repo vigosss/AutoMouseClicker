@@ -22,12 +22,16 @@ internal static partial class Program
                 args.Contains("--recording-popup-only", StringComparer.Ordinal),
                 args.Contains("--input-layout-only", StringComparer.Ordinal),
                 args.Contains("--pixel-theme-only", StringComparer.Ordinal),
-                args.Contains("--docs-screenshots", StringComparer.Ordinal));
+                args.Contains("--docs-screenshots", StringComparer.Ordinal),
+                args.Contains("--schedule-only", StringComparer.Ordinal),
+                args.Contains("--schedule-popup-only", StringComparer.Ordinal));
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 
-    private static int Run(bool windowVisibilityOnly = false, bool recordingOnly = false, bool recordingPopupOnly = false, bool inputLayoutOnly = false, bool pixelThemeOnly = false, bool docsScreenshots = false)
+    private static int Run(bool windowVisibilityOnly = false, bool recordingOnly = false, bool recordingPopupOnly = false,
+        bool inputLayoutOnly = false, bool pixelThemeOnly = false, bool docsScreenshots = false,
+        bool scheduleOnly = false, bool schedulePopupOnly = false)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         foreach (var source in new[] { "Localization/Strings.en-US.xaml", "Styles/Colors.xaml",
@@ -38,7 +42,7 @@ internal static partial class Program
                 Source = new Uri($"/Ming-AutoClicker;component/{source}", UriKind.Relative)
             });
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-        if (docsScreenshots) return RunDocumentationScreenshots();
+        if (docsScreenshots) return RunDocumentationScreenshots(scheduleOnly);
 
         var tests = new List<(string Name, Func<Task> Run)>
         {
@@ -70,6 +74,8 @@ internal static partial class Program
             ("Invalid later action rejects macro before any input", ExecutorValidation)
         };
         AddMacroTransferTests(tests);
+        AddMacroPackageTests(tests);
+        AddSchedulingTests(tests);
         tests.Add(("Macro logs distinguish an expired image wait from a failed final check", MacroLogImageTimeouts));
         tests.Add(("Macro logs retain round, step, matching policy and stop reason after rotation", MacroLogRecordsRun));
         tests.Add(("An unavailable log directory does not interrupt macro execution", MacroLogUnwritable));
@@ -88,7 +94,38 @@ internal static partial class Program
         AddColorSearchTests(tests);
         AddColorPickerTests(tests);
         AddPixelThemeTests(tests);
-        if (windowVisibilityOnly)
+        AddInputUpgradeTests(tests);
+        AddTreeDataTests(tests);
+        AddMacroVisionTests(tests);
+        AddTreeEditorTests(tests);
+        AddScriptRuntimeTests(tests);
+        if (Environment.GetCommandLineArgs().Contains("--script-only"))
+        {
+            tests.Clear();
+            AddScriptRuntimeTests(tests);
+        }
+        else if (Environment.GetCommandLineArgs().Contains("--tree-editor-only"))
+        {
+            tests.Clear();
+            AddTreeEditorTests(tests);
+            AddEditorTests(tests);
+            AddImageEditorTests(tests);
+            tests.Add(("Click hold settings survive editing, legacy JSON and cloning", ClickHoldEditor));
+        }
+        else if (Environment.GetCommandLineArgs().Contains("--tree-data-only"))
+        {
+            tests.Clear();
+            AddTreeDataTests(tests);
+            AddMacroVisionTests(tests);
+            AddMacroPackageTests(tests);
+            AddMacroTransferTests(tests);
+        }
+        else if (Environment.GetCommandLineArgs().Contains("--input-upgrade-only"))
+        {
+            tests.Clear();
+            AddInputUpgradeTests(tests);
+        }
+        else if (windowVisibilityOnly)
         {
             tests.Clear();
             AddImageWindowVisibilityTests(tests);
@@ -114,6 +151,16 @@ internal static partial class Program
             tests.Clear();
             AddPixelThemeTests(tests);
         }
+        else if (schedulePopupOnly)
+        {
+            tests.Clear();
+            tests.Add(("Schedule popup discards outside clicks and window switches without reopening", SchedulePopupDismissal));
+        }
+        else if (scheduleOnly)
+        {
+            tests.Clear();
+            AddSchedulingTests(tests);
+        }
 
         var failed = 0;
         foreach (var (name, run) in tests)
@@ -131,6 +178,14 @@ internal static partial class Program
         }
         Console.WriteLine($"{tests.Count - failed}/{tests.Count} regression tests passed.");
         return failed == 0 ? 0 : 1;
+    }
+
+    private static void AddSchedulingTests(List<(string Name, Func<Task> Run)> tests)
+    {
+        AddScheduleTests(tests);
+        AddScheduleTimePickerTests(tests);
+        AddScheduleWindowTests(tests);
+        AddScheduledExecutionTests(tests);
     }
 
     private static void CompleteOnDispatcher(Task task)

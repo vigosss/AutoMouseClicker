@@ -1,6 +1,4 @@
-using System;
 using System.Globalization;
-using System.Linq;
 using System.Windows;
 using Ming_AutoClicker.Models;
 

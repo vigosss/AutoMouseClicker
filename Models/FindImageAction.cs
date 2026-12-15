@@ -81,7 +81,13 @@ namespace Ming_AutoClicker.Models
         /// 找到后的操作类型
         /// </summary>
         public string Operation { get; set; } = "Click";
-        internal override bool UsesClickHold => !string.Equals(Operation, "MoveTo", StringComparison.OrdinalIgnoreCase);
+        public string VariableName { get; set; } = string.Empty;
+        public int Attempts { get; set; } = 1;
+        public int RetryIntervalMs { get; set; } = 1000;
+
+        [JsonIgnore]
+        public bool SavesResult => Operation is "SaveResult" or "SaveAll";
+        internal override bool UsesClickHold => !SavesResult && !string.Equals(Operation, "MoveTo", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// 目标位置的 X 偏移（相对于匹配图像中心）
@@ -107,6 +113,7 @@ namespace Ming_AutoClicker.Models
                 "Click" => LocalizationService.Current.GetString("EditorLeftClick"),
                 "RightClick" => LocalizationService.Current.GetString("EditorRightClick"),
                 "MoveTo" => LocalizationService.Current.GetString("EditorMoveTo"),
+                "SaveResult" or "SaveAll" => $"{LocalizationService.Current.GetString($"Node{Operation}")} {VariableName}",
                 _ => Operation
             };
             return LocalizationService.Current.Format("ActionFindImage", fileName, waitText, operation);
@@ -119,28 +126,12 @@ namespace Ming_AutoClicker.Models
         /// </summary>
         public override FindImageAction Clone()
         {
-            return new FindImageAction
-            {
-                Order = Order,
-                Note = Note,
-                ImagePath = ImagePath,
-                MatchThreshold = MatchThreshold,
-                WaitUntilFound = WaitUntilFound,
-                AdaptiveScale = AdaptiveScale,
-                TimeoutMs = TimeoutMs,
-                NotFoundBehavior = NotFoundBehavior,
-                ClickPoint = ClickPoint?.Clone(),
-                IgnoredRegions = IgnoredRegions.Select(r => r.Clone()).ToList(),
-                CaptureDpi = CaptureDpi,
-                AlternateTemplates = AlternateTemplates.Select(t => t.Clone()).ToList(),
-                SearchScope = SearchScope.Clone(),
-                SelectionMode = SelectionMode,
-                MatchIndex = MatchIndex,
-                HoldDurationMs = HoldDurationMs,
-                Operation = Operation,
-                OffsetX = OffsetX,
-                OffsetY = OffsetY
-            };
+            var copy = (FindImageAction)base.Clone();
+            copy.SearchScope = SearchScope.Clone();
+            copy.ClickPoint = ClickPoint?.Clone();
+            copy.IgnoredRegions = IgnoredRegions.Select(region => region.Clone()).ToList();
+            copy.AlternateTemplates = AlternateTemplates.Select(template => template.Clone()).ToList();
+            return copy;
         }
     }
 }

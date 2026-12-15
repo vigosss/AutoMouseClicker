@@ -21,9 +21,9 @@ A formal release should use a clean, publicly available tagged commit and retain
 
 ## 从源码构建 / Build the application
 
-在 Windows 上安装 `global.json` 允许的 .NET SDK（基线 10.0.401，允许最新功能带）。v1.3.1 的本地发布验证及 GitHub Actions 使用 SDK 10.0.404，自包含发布使用 .NET 10.0.15。工作流会核对实际选中的 SDK。在对应提交的仓库根目录运行以下命令。
+v1.4.0 面向 Windows x64，目标框架为 `net10.0-windows10.0.19041.0`。请在 Windows 上安装 `global.json` 允许的 .NET SDK（基线 10.0.401，允许最新功能带）。GitHub Actions 固定使用 SDK 10.0.404。在对应提交的仓库根目录运行以下命令。
 
-On Windows, install an SDK allowed by `global.json` (baseline 10.0.401 with latest-feature roll-forward). Local release validation and GitHub Actions for v1.3.1 use SDK 10.0.404 with .NET 10.0.15 for self-contained publication. The workflow verifies the selected SDK. Run the following commands from the root of the intended checkout.
+Version 1.4.0 targets Windows x64 and `net10.0-windows10.0.19041.0`. On Windows, install an SDK allowed by `global.json` (baseline 10.0.401 with latest-feature roll-forward). GitHub Actions selects SDK 10.0.404. Run the following commands from the root of the intended checkout.
 
 ```powershell
 git clone https://github.com/vigosss/AutoMouseClicker.git
@@ -41,10 +41,16 @@ dotnet publish Ming-AutoClicker.csproj -c Release -r win-x64 --self-contained tr
 
 Use the workflow and project settings from the selected commit for release-specific options. These commands restore upstream binary NuGet packages; they do not rebuild Emgu, FFmpeg, libusb, or .NET from source, and do not guarantee byte-identical output across toolchains. See the repository's [Tests/README.md](https://github.com/vigosss/AutoMouseClicker/blob/main/Tests/README.md) for test details.
 
+`dotnet publish` 会调用 `scripts/Write-PublishMetadata.ps1` 生成构建信息。发布标签触发工作流时，`scripts/Write-ReleaseNotes.ps1` 从两份 README 中提取与标签同名的三级标题下的更新说明。构建时请保留这两个脚本。Windows OCR 使用本机安装的语言包。
+
+`dotnet publish` runs `scripts/Write-PublishMetadata.ps1` to create the build record. On a release tag, `scripts/Write-ReleaseNotes.ps1` extracts the section under the matching level-three heading in each README. Keep both scripts in the source tree. Windows OCR uses locally installed language packs.
+
 ## 依赖源码 / Dependency source
 
 | 依赖 / Dependency | 已确认入口 / Verified source entry | 构建与匹配说明 / Build and matching notes |
 | --- | --- | --- |
+| MoonSharp 2.0.0 | [NuGet](https://www.nuget.org/packages/MoonSharp/2.0.0) · [上游仓库 / upstream](https://github.com/moonsharp-devs/moonsharp) | 使用包内 `lib/netstandard1.6/MoonSharp.Interpreter.dll`。NuSpec 未注明提交。 / The NuSpec does not identify a source commit. |
+| Microsoft.Windows.SDK.NET.Ref 10.0.19041.57 | [NuGet](https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref/10.0.19041.57) · [C#/WinRT](https://github.com/microsoft/CsWinRT/tree/8649ee3eeb2445ca2a36d80d878ef60b96a6c65d) | 提交号来自 `WinRT.Runtime.dll` 的产品版本。`Microsoft.Windows.SDK.NET.dll` 的源码修订仍待核对。 / The linked revision comes from WinRT.Runtime. The SDK projection's source revision remains unverified. |
 | Emgu.CV 4.13.0.5924 | NuSpec 标注提交 [`800019a40abd4db90604f70aa60622dbaff088ae`](https://github.com/emgucv/emgucv/tree/800019a40abd4db90604f70aa60622dbaff088ae) | 克隆该提交后初始化递归子模块，并按该提交的上游构建说明构建。托管包的提交字段不能单独证明运行时包中所有 DLL 的来源。 / Initialize recursive submodules and follow upstream build instructions at this commit. The managed package's commit metadata alone does not establish the source of every runtime DLL. |
 | MahApps.Metro.IconPacks 6.2.1 | NuSpec 标注提交 [`d7d1c4ab6202143fd83410d715d323a2dbddf320`](https://github.com/MahApps/MahApps.Metro.IconPacks/tree/d7d1c4ab6202143fd83410d715d323a2dbddf320) | 按该提交的 README、解决方案及构建脚本重建；包括 Core 与 PixelartIcons。 / Follow the README, solution, and build scripts at this commit for Core and PixelartIcons. |
 | Pixelarticons 图标 / artwork | [halfmage/pixelarticons](https://github.com/halfmage/pixelarticons) | MIT 原文已保留；IconPacks 中的图标具体上游修订未标注。 / MIT text is retained; the separate artwork revision included by IconPacks is unspecified. |

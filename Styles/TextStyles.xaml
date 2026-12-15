@@ -13,11 +13,6 @@
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
     <Style TargetType="TextBlock" BasedOn="{StaticResource PixelTextBase}"/>
-    <Style x:Key="PageTitleText" TargetType="TextBlock" BasedOn="{StaticResource PixelTextBase}">
-        <Setter Property="FontFamily" Value="{StaticResource PixelFontFamily}"/>
-        <Setter Property="FontSize" Value="{StaticResource PixelTitleSize}"/>
-        <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}"/>
-    </Style>
     <Style x:Key="SectionTitleText" TargetType="TextBlock" BasedOn="{StaticResource PixelTextBase}">
         <Setter Property="FontFamily" Value="{StaticResource PixelFontFamily}"/>
         <Setter Property="FontSize" Value="{StaticResource PixelBodySize}"/>
@@ -38,9 +33,5 @@
     </Style>
     <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
         <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style x:Key="PixelMonoText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
-        <Setter Property="FontFamily" Value="{StaticResource PixelMonoFontFamily}"/>
-        <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}"/>
     </Style>
 </ResourceDictionary>

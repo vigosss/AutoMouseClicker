@@ -6,5 +6,8 @@ obj/
 
 # Runtime user data and updater workspace
 Data/*.json
+Data/Backups/
+Data/drafts/
 Data/screenshots/
+Data/Schedules/
 update/

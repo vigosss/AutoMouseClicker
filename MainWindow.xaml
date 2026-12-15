@@ -32,14 +32,21 @@
         </Grid.RowDefinitions>
 
         <helpers:PixelBorder Grid.Row="0" Margin="16,12,16,0" Background="{StaticResource SurfaceBrush}"
-                BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" Padding="12,8">
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" Padding="12,2,4,2">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal">
                     <Border Width="8" Height="8" Background="{StaticResource AccentBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
                     <TextBlock Text="SYSTEM // AUTOMATION DECK" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="ONLINE" Foreground="{StaticResource SuccessBrush}" FontSize="12" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="NextScheduleLabel" Text="{Binding NextScheduleText}"
+                               Foreground="{StaticResource SuccessBrush}" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Button x:Name="SchedulesButton" Content="{DynamicResource ScheduleManagerTitle}"
+                            Click="OnSchedulesClick" Style="{StaticResource SmallButton}"
+                            helpers:PixelIcon.Kind="{x:Static iconPacks:PackIconPixelartIconsKind.CalendarCheck}"/>
+                </StackPanel>
             </Grid>
         </helpers:PixelBorder>
 

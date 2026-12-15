@@ -1,8 +1,5 @@
-using System;
 using System.ComponentModel;
-using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -11,6 +8,7 @@ using Ming_AutoClicker.Services;
 using Ming_AutoClicker.ViewModels;
 using Ming_AutoClicker.Views.Macros;
 using Ming_AutoClicker.Views.Recordings;
+using Ming_AutoClicker.Views.Schedules;
 using Ming_AutoClicker.Views.Settings;
 using Ming_AutoClicker.Views.Shared;
 
@@ -19,6 +17,7 @@ namespace Ming_AutoClicker
     public partial class MainWindow : Window
     {
         private MainViewModel? _viewModel;
+        private ScheduleWindow? _schedules;
         private PropertyChangedEventHandler? _propertyChangedHandler;
         private PropertyChangedEventHandler? _autoClickPropertyChangedHandler;
         private HwndSource? _hwndSource;
@@ -95,11 +94,29 @@ namespace Ming_AutoClicker
 
             // 订阅 ViewModel 的编辑请求事件
             _viewModel.EditRequested += OnRequestEdit;
-            _viewModel.SettingsRequested += OnSettingsRequested;
 
             // 注册全局热键
             var hwnd = new WindowInteropHelper(this).Handle;
             _viewModel.RegisterHotkey(hwnd);
+            _viewModel.StartSchedules(() => _schedules?.IsEditing == true ||
+                ComponentDispatcher.IsThreadModal || !Helpers.Win32Api.IsWindowEnabled(hwnd));
+        }
+
+        private void OnSchedulesClick(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel == null || _exitPending) return;
+            if (_schedules == null)
+            {
+                _schedules = new ScheduleWindow(_viewModel, _viewModel.Schedules) { Owner = this };
+                _schedules.Closed += (_, _) => _schedules = null;
+                _schedules.Show();
+            }
+            else
+            {
+                if (_schedules.WindowState == WindowState.Minimized)
+                    _schedules.WindowState = WindowState.Normal;
+                _schedules.Activate();
+            }
         }
 
         /// <summary>
@@ -175,7 +192,6 @@ namespace Ming_AutoClicker
             if (_viewModel != null)
             {
                 _viewModel.EditRequested -= OnRequestEdit;
-                _viewModel.SettingsRequested -= OnSettingsRequested;
                 _viewModel.RecordingPageViewModel.HotkeyRequested -= OnRecordingHotkey;
                 _viewModel.RecordingPageViewModel.OptimizeRequested -= OnOptimizeRecording;
                 _viewModel.RecordingPageViewModel.RenameRequested -= OnRenameRecording;
@@ -232,6 +248,7 @@ namespace Ming_AutoClicker
                 return;
 
             e.Cancel = true;
+            _schedules?.Close();
             ShowInTaskbar = false;
             Hide();
             _trayIcon?.ShowBalloonTip(
@@ -324,7 +341,7 @@ namespace Ming_AutoClicker
             var dialog=new ItemHotkeyWindow(current){Owner=this};if(dialog.ShowDialog()!=true)return;var result=save(dialog.Result);if(!result.Success)Dialog.ShowWarning(result.Message,LocalizationService.Current.GetString("ItemHotkeyUnavailableTitle"));
         }
 
-        private void OnSettingsRequested(object? sender, EventArgs e)
+        private void OnSettingsButtonClick(object sender, RoutedEventArgs e)
         {
             var viewModel = DataContext as MainViewModel ?? _viewModel;
             if (viewModel == null)
@@ -339,11 +356,6 @@ namespace Ming_AutoClicker
                 Owner = this
             };
             dialog.ShowDialog();
-        }
-
-        private void OnSettingsButtonClick(object sender, RoutedEventArgs e)
-        {
-            OnSettingsRequested(sender, EventArgs.Empty);
         }
 
         /// <summary>
@@ -369,8 +381,8 @@ namespace Ming_AutoClicker
             {
                 Title = LocalizationService.Current.Format("EditorWindowTitle", macro.Name),
                 Style = FindResource("PixelWindow") as Style,
-                Width = 800,
-                Height = 600,
+                Width = Math.Min(1120, SystemParameters.WorkArea.Width),
+                Height = Math.Min(740, SystemParameters.WorkArea.Height),
                 MinWidth = 700,
                 MinHeight = 500,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -389,10 +401,13 @@ namespace Ming_AutoClicker
             // 处理保存请求
             editorView.RequestSave += (s, editedMacro) =>
             {
+                // Keep the draft and editor open if the atomic save fails.
+                App.StorageService!.Save(editedMacro);
                 var original = _viewModel.Macros.FirstOrDefault(m => m.Id == editedMacro.Id);
                 if (original != null)
                 {
                     original.Name = editedMacro.Name;
+                    original.Script = editedMacro.Script;
                     original.LoopEnabled = editedMacro.LoopEnabled;
                     original.LoopCount = editedMacro.LoopCount;
                     original.LoopIntervalMs = editedMacro.LoopIntervalMs;
@@ -405,7 +420,6 @@ namespace Ming_AutoClicker
                     }
                 }
 
-                _viewModel.SaveAll();
                 editorWindow.Close();
             };
 
@@ -413,6 +427,19 @@ namespace Ming_AutoClicker
             editorView.RequestClose += (s, e) =>
             {
                 editorWindow.Close();
+            };
+
+            bool stoppingEditor = false;
+            editorWindow.Closing += async (_, args) =>
+            {
+                if (!editorViewModel.Session.IsRunning) return;
+                args.Cancel = true;
+                if (stoppingEditor) return;
+                stoppingEditor = true;
+                await editorViewModel.Session.StopAsync();
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                stoppingEditor = false;
+                if (editorWindow.IsVisible) editorWindow.Close();
             };
 
             // 窗口关闭时清理
@@ -425,7 +452,9 @@ namespace Ming_AutoClicker
                 _viewModel.LoadMacros();
             };
 
-            editorWindow.ShowDialog();
+            _viewModel.AttachEditor(editorViewModel);
+            try { editorWindow.ShowDialog(); }
+            finally { _viewModel.DetachEditor(editorViewModel); }
         }
     }
 }

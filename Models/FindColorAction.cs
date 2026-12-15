@@ -47,17 +47,10 @@ public sealed class FindColorAction : ClickableMacroAction
 
     public override string ToString() => GetDescription();
 
-    public override FindColorAction Clone() => new()
+    public override FindColorAction Clone()
     {
-        Order = Order,
-        Note = Note,
-        TargetColor = TargetColor,
-        Tolerance = Tolerance,
-        SearchScope = SearchScope.Clone(),
-        TimeoutMs = TimeoutMs,
-        NotFoundBehavior = NotFoundBehavior,
-        HoldDurationMs = HoldDurationMs,
-        Operation = Operation,
-        VariableName = VariableName
-    };
+        var copy = (FindColorAction)base.Clone();
+        copy.SearchScope = SearchScope.Clone();
+        return copy;
+    }
 }

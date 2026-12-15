@@ -25,11 +25,5 @@ public sealed class KeyPressAction : MacroAction
 
     public override string ToString() => GetDescription();
 
-    public override KeyPressAction Clone() => new()
-    {
-        Order = Order,
-        Note = Note,
-        VirtualKey = VirtualKey,
-        Modifiers = Modifiers
-    };
+    public override KeyPressAction Clone() => (KeyPressAction)base.Clone();
 }

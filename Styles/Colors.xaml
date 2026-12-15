@@ -20,7 +20,6 @@
     <Color x:Key="TextOnPrimaryColor">#0D1717</Color>
     <Color x:Key="BorderColor">#708298</Color>
     <Color x:Key="BorderLightColor">#45566C</Color>
-    <Color x:Key="BorderFocusColor">#80C4B4</Color>
     <Color x:Key="HoverColor">#34465A</Color>
     <Color x:Key="PressedColor">#141A22</Color>
 
@@ -44,7 +43,6 @@
     <SolidColorBrush x:Key="TextOnPrimaryBrush" Color="{StaticResource TextOnPrimaryColor}"/>
     <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
     <SolidColorBrush x:Key="BorderLightBrush" Color="{StaticResource BorderLightColor}"/>
-    <SolidColorBrush x:Key="BorderFocusBrush" Color="{StaticResource BorderFocusColor}"/>
     <SolidColorBrush x:Key="HoverOverlayBrush" Color="{StaticResource HoverColor}"/>
     <SolidColorBrush x:Key="PressedOverlayBrush" Color="{StaticResource PressedColor}"/>
 </ResourceDictionary>

@@ -4,14 +4,21 @@
 
 M-ing maintains this application under [GPL-3.0-only](LICENSE). Third-party code, runtimes, icons, and fonts retain their original copyrights and license terms.
 
-本文记录 v1.3.1 的项目依赖和 Windows x64 发布资产，发布工具链为 .NET SDK 10.0.404。本次复核确认三个 Emgu 原生 DLL 的 SHA-256 与既有记录一致，仓库保留的 Emgu 和 .NET 许可文件与相应 NuGet 包中的原件一致。发布包中的 `BUILD_INFO.json` 记录具体包版本及原生资产。[源码与构建信息](SOURCE_INFORMATION.md)列出了源码获取方式、原生 DLL 检查记录和尚未完成的核对事项。
+本文列出 v1.4.0 的项目依赖及 Windows x64 原生资产。请以各发布包的 `BUILD_INFO.json` 为准，核对实际使用的包、运行时和原生文件。[源码与构建信息](SOURCE_INFORMATION.md)列出了源码获取方式、原生 DLL 检查记录和尚未完成的核对事项。
 
-This inventory covers v1.3.1 project dependencies and Windows x64 assets, with .NET SDK 10.0.404 as the release toolchain. The SHA-256 hashes of the three Emgu native DLLs match the recorded values. The retained Emgu and .NET license files match their NuGet package originals. The published `BUILD_INFO.json` records the package versions and native assets. See [source and build information](SOURCE_INFORMATION.md) for source locations, native DLL inspection records, and outstanding checks.
+This inventory covers the project dependencies and native Windows x64 assets for v1.4.0. Consult each package’s `BUILD_INFO.json` for the actual packages, runtimes, and native files. See [source and build information](SOURCE_INFORMATION.md) for source locations, native DLL inspection records, and outstanding checks.
+
+历史核对记录来自 v1.3.1（SDK 10.0.404，运行时 10.0.15）。当时三个 Emgu 原生 DLL 的 SHA-256 与既有记录一致，Emgu 和 .NET 许可文件与相应 NuGet 包中的原件一致。本轮自动化功能的本地预览包使用 SDK 10.0.401 和运行时 10.0.12。
+
+The prior inspection covered v1.3.1 (SDK 10.0.404, runtime 10.0.15). The three Emgu native DLL hashes matched the recorded SHA-256 values, and the Emgu and .NET license files matched the NuGet originals. Local previews of the new automation features used SDK 10.0.401 and runtime 10.0.12.
 
 ## 托管依赖与运行时 / Managed dependencies and runtimes
 
 | 组件 / Component | 已核对版本 / Inspected version | 条款与声明 / Terms and notices |
 | --- | --- | --- |
+| MoonSharp | 2.0.0 | Marco Mastropaolo，BSD 三条款。包含脚本解释器与附加归属信息。[许可原文](licenses/MoonSharp/LICENSE) / BSD 3-Clause. See the bundled license and attributions. |
+| Microsoft.Windows.SDK.NET.Ref | 10.0.19041.57 | Windows OCR 所用的 .NET 投影。NuSpec 指向 [Windows SDK 许可](https://aka.ms/WinSDKLicenseURL)。/ Windows OCR projection. The NuSpec links to the Windows SDK terms. |
+| WinRT.Runtime.dll | 2.2.0.48161 | 随上述 SDK 包提供。Microsoft Corporation，[C#/WinRT MIT 许可](licenses/CsWinRT/LICENSE)。/ Distributed with the SDK pack above. |
 | Emgu.CV, Emgu.CV.Bitmap, Emgu.CV.runtime.windows | 4.13.0.5924 | Emgu Corporation；GPLv3 / 商业双许可，本项目采用 GPLv3 路线。保留完整供应商[许可文件](licenses/Emgu.CV/LICENSE.txt)，其中也包含未在本项目选用的商业许可条款。 / GPLv3 or commercial; this project follows the GPLv3 option. The complete vendor document retains both alternatives. |
 | MahApps.Metro.IconPacks.Core, MahApps.Metro.IconPacks.PixelartIcons | 6.2.1 | MIT；MahApps、Jan Karger。[许可全文](licenses/MahApps/LICENSE.txt) / MIT license text. |
 | Pixelarticons 原始图标 / Original icon artwork | 随 IconPacks 6.2.1 提供；独立图标版本未标注 / Included through IconPacks 6.2.1; separate artwork revision unspecified | MIT；Copyright (c) 2019 Gerrit Halfmann。[上游许可全文](licenses/Pixelarticons/LICENSE.txt) / Upstream MIT license text. |
@@ -24,9 +31,9 @@ This inventory covers v1.3.1 project dependencies and Windows x64 assets, with .
 
 ## Windows x64 原生文件 / Native Windows x64 files
 
-以下文件来自 NuGet 当前目标 `net10.0-windows/win-x64` 的原生资产。此表是文件清单，不能替代各文件实际适用的许可或对应源码证明。
+以下文件来自 NuGet 当前目标 `net10.0-windows10.0.19041.0/win-x64` 的原生资产。此表是文件清单，不能替代各文件实际适用的许可或对应源码证明。
 
-These files are native assets of the current NuGet target `net10.0-windows/win-x64`. This is an asset inventory, not a substitute for each binary's applicable terms or corresponding-source evidence.
+These files are native assets of the current NuGet target `net10.0-windows10.0.19041.0/win-x64`. This is an asset inventory, not a substitute for each binary's applicable terms or corresponding-source evidence.
 
 | 来源包 / Package | 文件 / Files | 已确认内容与缺口 / Confirmed information and gaps |
 | --- | --- | --- |
@@ -53,6 +60,9 @@ The application embeds `fusion-pixel-12px-proportional-zh_hans.ttf` and includes
 | Cubic 11 / JF Dot M+H 12 / M+ Bitmap Fonts | 保留 Cubic 11 原文授权、衍生字体条款、M+ FONTS PROJECT / COZ 版权及附带 OFL 文本；文件内容包含多个来源的条款，不能仅凭文件名视为统一 OFL。 / Preserve the supplied Cubic 11 permission and derivative-font terms, M+ FONTS PROJECT / COZ copyrights, and accompanying OFL text; the filename alone does not make all included terms identical. | [cubic-11/OFL.txt](Assets/Fonts/LICENSES/cubic-11/OFL.txt) |
 
 ## 许可副本来源 / Provenance of license copies
+
+- MoonSharp 的 [NuSpec 许可链接](https://github.com/xanathar/moonsharp/blob/master/LICENSE)指向上游主分支。 / The MoonSharp NuSpec references the upstream license on the default branch.
+- WinRT.Runtime 的许可取自产品版本所指向的 [C#/WinRT 提交](https://github.com/microsoft/CsWinRT/blob/8649ee3eeb2445ca2a36d80d878ef60b96a6c65d/LICENSE)。/ The C#/WinRT license comes from the revision in the runtime product version.
 
 - Emgu 原文取自 NuGet `Emgu.CV` 4.13.0.5924 的 `LICENSE.txt`；已核对其他两个直接 Emgu 包和 MSVC x64 包附带同一文本。 / The Emgu text is copied from `Emgu.CV` 4.13.0.5924; the other two direct Emgu packages and the MSVC x64 package contain the same text.
 - .NET 原文取自上述两个 10.0.15 runtime pack 的许可及声明文件；没有以自行撰写的摘要替代原文。 / .NET notices are copied from the two listed 10.0.15 runtime packs, without replacing their text with a summary.

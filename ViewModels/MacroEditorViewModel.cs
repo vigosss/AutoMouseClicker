@@ -1,8 +1,6 @@
-using System;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -27,7 +25,6 @@ namespace Ming_AutoClicker.ViewModels
 
         private MacroProfile _macro;
         private MacroAction? _selectedAction;
-        private int _selectedActionIndex = -1;
         private string _statusMessage = string.Empty;
         private bool _isTestingMatch;
         private bool _isCapturingScreenshot;
@@ -63,7 +60,6 @@ namespace Ming_AutoClicker.ViewModels
                 if (SetProperty(ref _macro, value))
                 {
                     OnPropertyChanged(nameof(HasActions));
-                    OnPropertyChanged(nameof(CanSave));
                     CommandManager.InvalidateRequerySuggested();
                 }
             }
@@ -84,7 +80,7 @@ namespace Ming_AutoClicker.ViewModels
             {
                 if (SetProperty(ref _selectedAction, value))
                 {
-                    _selectedActionIndex = value != null ? Actions.IndexOf(value) : -1;
+                    OnSelectedNodeChanged();
                     OnPropertyChanged(nameof(IsActionSelected));
                     OnPropertyChanged(nameof(SelectedActionType));
                     OnPropertyChanged(nameof(CanMoveUp));
@@ -153,7 +149,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (_macro.Name != value)
                 {
                     _macro.Name = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged(nameof(MacroName));
                 }
             }
@@ -170,7 +166,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (_macro.LoopEnabled != value)
                 {
                     _macro.LoopEnabled = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -187,7 +183,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (_macro.LoopCount != value)
                 {
                     _macro.LoopCount = Math.Max(0, value);
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -204,7 +200,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (_macro.LoopIntervalMs != value)
                 {
                     _macro.LoopIntervalMs = Math.Max(0, value);
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -225,11 +221,6 @@ namespace Ming_AutoClicker.ViewModels
         public bool HasActions => Actions.Count > 0;
 
         /// <summary>
-        /// 是否可以保存
-        /// </summary>
-        public bool CanSave => !string.IsNullOrWhiteSpace(_macro.Name);
-
-        /// <summary>
         /// 当前步骤的用户说明
         /// </summary>
         public string ActionNote
@@ -240,7 +231,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (SelectedAction != null && SelectedAction.Note != value)
                 {
                     SelectedAction.Note = value ?? string.Empty;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     CollectionViewSource.GetDefaultView(Actions).Refresh();
                 }
@@ -270,7 +261,7 @@ namespace Ming_AutoClicker.ViewModels
                     FindImageAction.ClickPoint = new();
                     FindImageAction.IgnoredRegions = new();
                     FindImageAction.CaptureDpi = null;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ScreenshotPreview));
                     OnPropertyChanged(nameof(HasScreenshot));
@@ -319,7 +310,6 @@ namespace Ming_AutoClicker.ViewModels
         /// </summary>
         public bool HasScreenshot => !string.IsNullOrEmpty(ImagePath);
 
-        public bool IsTestingMatch => _isTestingMatch;
         public bool ImageAdvancedExpanded { get => _imageAdvancedExpanded; set => SetProperty(ref _imageAdvancedExpanded, value); }
         public bool UsesLegacyImageOffset => FindImageAction is { ClickPoint: null };
         public ImageClickPoint? PreviewClickPoint
@@ -459,7 +449,7 @@ namespace Ming_AutoClicker.ViewModels
         {
             error = string.Empty;
             if (!_imageFields.TryGetValue(action, out var fields)) return true;
-            if (!TryParseImageTimeout(fields.Timeout, out _))
+            if (!action.SavesResult && !TryParseImageTimeout(fields.Timeout, out _))
                 error = LocalizationService.Current.GetString("ImageInvalidTimeout");
             else if (action.SelectionMode == ImageSelectionMode.Ordered && (!int.TryParse(fields.Index, out var index) || index < 1))
                 error = LocalizationService.Current.GetString("ImageInvalidMatchIndex");
@@ -482,7 +472,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (FindImageAction != null)
                 {
                     FindImageAction.MatchThreshold = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -499,7 +489,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (FindImageAction != null)
                 {
                     FindImageAction.WaitUntilFound = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -516,7 +506,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (FindImageAction != null && FindImageAction.AdaptiveScale != value)
                 {
                     FindImageAction.AdaptiveScale = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -532,8 +522,12 @@ namespace Ming_AutoClicker.ViewModels
             {
                 if (FindImageAction is not { } action || string.IsNullOrEmpty(value) || action.Operation == value) return;
                 action.Operation = value;
+                if (SavesImage && string.IsNullOrWhiteSpace(action.VariableName)) action.VariableName = "result";
                 RefreshEditedAction(nameof(Operation));
                 OnPropertyChanged(nameof(UsesClickHold));
+                OnPropertyChanged(nameof(SavesImage));
+                OnPropertyChanged(nameof(DirectImage));
+                OnPropertyChanged(nameof(FindImageAction));
             }
         }
 
@@ -548,7 +542,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (FindImageAction != null)
                 {
                     FindImageAction.OffsetX = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(PreviewClickPoint));
                 }
@@ -566,7 +560,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (FindImageAction != null)
                 {
                     FindImageAction.OffsetY = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(PreviewClickPoint));
                 }
@@ -593,7 +587,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (WaitAction != null)
                 {
                     WaitAction.WaitSeconds = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                 }
             }
@@ -619,7 +613,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (MouseClickAction != null)
                 {
                     MouseClickAction.X = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     CollectionViewSource.GetDefaultView(Actions).Refresh();
                 }
@@ -637,7 +631,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (MouseClickAction != null)
                 {
                     MouseClickAction.Y = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     CollectionViewSource.GetDefaultView(Actions).Refresh();
                 }
@@ -655,7 +649,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (MouseClickAction != null)
                 {
                     MouseClickAction.Operation = value;
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged();
                     CollectionViewSource.GetDefaultView(Actions).Refresh();
                 }
@@ -673,7 +667,7 @@ namespace Ming_AutoClicker.ViewModels
                 if (SelectedAction is not ClickableMacroAction { UsesClickHold: true } action) return;
                 _clickHoldDrafts[action] = value;
                 if (TryParseClickHold(value, out var duration)) action.HoldDurationMs = duration;
-                _macro.UpdatedAt = DateTime.Now;
+                TrackEdit();
                 OnPropertyChanged();
             }
         }
@@ -817,7 +811,7 @@ namespace Ming_AutoClicker.ViewModels
 
         private void RefreshEditedAction(string propertyName)
         {
-            _macro.UpdatedAt = DateTime.Now;
+            TrackEdit(propertyName);
             OnPropertyChanged(propertyName);
             CollectionViewSource.GetDefaultView(Actions).Refresh();
         }
@@ -969,12 +963,12 @@ namespace Ming_AutoClicker.ViewModels
             _imageMatchService = imageMatchService ?? throw new ArgumentNullException(nameof(imageMatchService));
             _macro = macro ?? throw new ArgumentNullException(nameof(macro));
             MacroTargets = macroLibrary?.Where(m => m.Id != macro.Id).ToArray() ?? Array.Empty<MacroProfile>();
-            foreach (var action in Actions.OfType<ExecuteMacroAction>()) ResolveMacroTarget(action);
+            foreach (var action in MacroTree.Flatten(Actions).OfType<ExecuteMacroAction>()) ResolveMacroTarget(action);
             _statusMessage = LocalizationService.Current.GetString("StatusReady");
 
             // 初始化命令
-            SaveCommand = new RelayCommand(_ => Save());
-            CancelCommand = new RelayCommand(_ => Cancel());
+            SaveCommand = new RelayCommand(_ => Save(), _ => CanEdit);
+            CancelCommand = new RelayCommand(_ => Cancel(), _ => CanEdit);
             AddFindImageActionCommand = new RelayCommand(_ => AddFindImageAction());
             AddFindColorActionCommand = new RelayCommand(_ => AddFindColorAction());
             PickColorCommand = new RelayCommand(_ => _ = PickColorAsync(), _ => FindColorAction != null && !_isCapturingScreenshot);
@@ -1017,97 +1011,79 @@ namespace Ming_AutoClicker.ViewModels
                 _ => !_isPickingCoordinate && (UsesFixedClickPosition || UsesScrollCoordinates));
 
             // 订阅动作集合变更事件
-            _collectionChangedHandler = (s, e) =>
+            _collectionChangedHandler = (_, _) =>
             {
-                if (e.NewItems != null && e.NewItems.Count > 0)
-                {
-                    // 新增动作，设置 Order
-                    foreach (MacroAction action in e.NewItems)
-                    {
-                        action.Order = Actions.Count - 1;
-                    }
-                }
-                OnPropertyChanged(nameof(HasActions));
-                OnPropertyChanged(nameof(AvailablePositionVariables));
-                OnPropertyChanged(nameof(NeedsClickVariableHint));
+                if (_editingTree) return;
+                BuildRows();
+                TrackEdit(null);
             };
             Actions.CollectionChanged += _collectionChangedHandler;
+            InitializeTree();
             LocalizationService.Current.LanguageChanged += OnLanguageChanged;
         }
 
         #region 命令实现
 
+        private bool ValidateEditor()
+        {
+            if (IsScript) return true;
+            foreach (var action in MacroTree.EnabledNodes(Actions))
+            {
+                if (action is not FindImageAction { SavesResult: false } &&
+                    _invalidNumbers.Keys.Any(key => key.Item1 == action))
+                {
+                    Reveal(action);
+                    StatusMessage = F("EditorInvalidAction", SelectedRow?.Step ?? 1, T("TreeNumberError"));
+                    return false;
+                }
+                string error;
+                if ((action is ClickableMacroAction click && !TryValidateClickHold(click, out error)) ||
+                    (action is MouseScrollAction scroll && !TryValidateScrollFields(scroll, out error)) ||
+                    (action is FindColorAction color && !TryValidateColorFields(color, out error)) ||
+                    (action is FindImageAction image && !TryValidateImageFields(image, out error)) ||
+                    !MacroActionValidator.TryValidate(action, out error))
+                {
+                    Reveal(action);
+                    StatusMessage = F("EditorInvalidAction", SelectedRow?.Step ?? 1, error);
+                    return false;
+                }
+                if (action is ExecuteMacroAction transfer && !MacroTargets.Any(m => m.Id == transfer.TargetMacroId))
+                {
+                    Reveal(action);
+                    StatusMessage = F("EditorInvalidAction", SelectedRow?.Step ?? 1, MacroTargetWarning);
+                    return false;
+                }
+            }
+            if (!MacroTreeValidator.TryValidate(Macro, out var failure))
+            {
+                LocateError(failure);
+                StatusMessage = failure;
+                return false;
+            }
+            return true;
+        }
+
         private void Save()
         {
             try
             {
-                for (int i = 0; i < Actions.Count; i++)
-                {
-                    var action = Actions[i];
-                    string error;
-                    if ((action is ClickableMacroAction click && !TryValidateClickHold(click, out error)) ||
-                        (action is MouseScrollAction scroll && !TryValidateScrollFields(scroll, out error)) ||
-                        (action is FindColorAction color && !TryValidateColorFields(color, out error)) ||
-                        (action is FindImageAction image && !TryValidateImageFields(image, out error)) ||
-                        !MacroActionValidator.TryValidate(action, out error))
-                    {
-                        SelectedAction = action;
-                        StatusMessage = LocalizationService.Current.Format("EditorInvalidAction", i + 1, error);
-                        return;
-                    }
-                    if (action is ExecuteMacroAction transfer && !MacroTargets.Any(m => m.Id == transfer.TargetMacroId))
-                    {
-                        SelectedAction = action;
-                        StatusMessage = LocalizationService.Current.Format("EditorInvalidAction", i + 1, MacroTargetWarning);
-                        return;
-                    }
-                }
-
+                if (!ValidateEditor()) return;
                 _macro.UpdatedAt = DateTime.Now;
-
-                // 重新排序动作
-                for (int i = 0; i < Actions.Count; i++)
-                {
-                    Actions[i].Order = i;
-                }
-
-                // 不在这里保存，由 MainWindow.OnEditorRequestSave 统一处理
-                StatusMessage = LocalizationService.Current.GetString("EditorSaveSuccess");
+                StatusMessage = T("EditorSaveSuccess");
                 SaveCompleted?.Invoke(this, EventArgs.Empty);
+                CompleteEditing();
             }
-            catch (Exception ex)
-            {
-                StatusMessage = LocalizationService.Current.Format("StatusSaveFailed", ex.Message);
-            }
+            catch (Exception ex) { StatusMessage = F("StatusSaveFailed", ex.Message); }
         }
 
         private void Cancel()
         {
-            // 重新加载原始数据
             var original = _storageService.LoadMacros().FirstOrDefault(m => m.Id == _macro.Id);
-            if (original != null)
-            {
-                // 使用属性 setter 以触发 UI 通知
-                MacroName = original.Name;
-                LoopEnabled = original.LoopEnabled;
-                LoopCount = original.LoopCount;
-                LoopIntervalMs = original.LoopIntervalMs;
-
-                Actions.Clear();
-                _clickHoldDrafts.Clear();
-                _scrollFields.Clear();
-                _colorFields.Clear();
-                foreach (var action in original.Actions)
-                {
-                    if (action is ExecuteMacroAction transfer) ResolveMacroTarget(transfer);
-                    Actions.Add(action);
-                }
-                _macro.UpdatedAt = original.UpdatedAt;
-
-                // 重置选中动作
-                SelectedAction = null;
-            }
-            StatusMessage = LocalizationService.Current.GetString("EditorCancelled");
+            if (original != null) LoadSnapshot(new(original, null));
+            // Cancelling the current edit must not discard an earlier draft
+            // the user has not yet chosen to restore or discard.
+            if (!HasDraft) CompleteEditing();
+            StatusMessage = T("EditorCancelled");
             CancelCompleted?.Invoke(this, EventArgs.Empty);
         }
 
@@ -1122,8 +1098,7 @@ namespace Ming_AutoClicker.ViewModels
                 ClickPoint = new(),
                 Operation = "Click"
             };
-            Actions.Add(action);
-            SelectedAction = action;
+            InsertNodes([action], InsertAt);
             StatusMessage = LocalizationService.Current.GetString("EditorAddedFind");
         }
 
@@ -1134,8 +1109,7 @@ namespace Ming_AutoClicker.ViewModels
                 Order = Actions.Count,
                 WaitSeconds = 1.0
             };
-            Actions.Add(action);
-            SelectedAction = action;
+            InsertNodes([action], InsertAt);
             StatusMessage = LocalizationService.Current.GetString("EditorAddedWait");
         }
 
@@ -1148,32 +1122,28 @@ namespace Ming_AutoClicker.ViewModels
                 Y = 0,
                 Operation = "Click"
             };
-            Actions.Add(action);
-            SelectedAction = action;
+            InsertNodes([action], InsertAt);
             StatusMessage = LocalizationService.Current.GetString("EditorAddedClick");
         }
 
         private void AddMouseScrollAction()
         {
             var action = new MouseScrollAction { Order = Actions.Count };
-            Actions.Add(action);
-            SelectedAction = action;
+            InsertNodes([action], InsertAt);
             StatusMessage = LocalizationService.Current.GetString("EditorAddedScroll");
         }
 
         private void AddKeyPressAction()
         {
             var action = new KeyPressAction { Order = Actions.Count };
-            Actions.Add(action);
-            SelectedAction = action;
+            InsertNodes([action], InsertAt);
             StatusMessage = LocalizationService.Current.GetString("EditorAddedKeyboard");
         }
 
         private void AddExecuteMacroAction()
         {
             var action = new ExecuteMacroAction { Order = Actions.Count };
-            Actions.Add(action);
-            SelectedAction = action;
+            InsertNodes([action], InsertAt);
             StatusMessage = LocalizationService.Current.GetString("EditorAddedExecuteMacro");
         }
 
@@ -1201,7 +1171,7 @@ namespace Ming_AutoClicker.ViewModels
                 var pickWindow = new CoordinatePickWindow();
                 pickWindow.CoordinatePicked += (x, y) =>
                 {
-                    if (!Actions.Contains(targetAction)) return;
+                    if (!_nodes.ContainsKey(targetAction)) return;
                     if (targetAction is MouseClickAction click)
                     {
                         click.X = x;
@@ -1215,7 +1185,7 @@ namespace Ming_AutoClicker.ViewModels
                         fields.X = x.ToString();
                         fields.Y = y.ToString();
                     }
-                    _macro.UpdatedAt = DateTime.Now;
+                    TrackEdit();
                     OnPropertyChanged(nameof(ClickX));
                     OnPropertyChanged(nameof(ClickY));
                     OnPropertyChanged(nameof(ScrollXText));
@@ -1237,74 +1207,7 @@ namespace Ming_AutoClicker.ViewModels
             }
         }
 
-        private bool CanRemoveAction() => IsActionSelected && Actions.Count > 0;
-
-        private void RemoveAction()
-        {
-            if (SelectedAction == null) return;
-
-            var index = _selectedActionIndex;
-            if (SelectedAction is ClickableMacroAction click) _clickHoldDrafts.Remove(click);
-            if (SelectedAction is MouseScrollAction scroll) _scrollFields.Remove(scroll);
-            if (SelectedAction is FindColorAction color) _colorFields.Remove(color);
-            Actions.Remove(SelectedAction);
-            
-            // 重新排序
-            for (int i = 0; i < Actions.Count; i++)
-            {
-                Actions[i].Order = i;
-            }
-
-            // 选择下一个动作
-            if (Actions.Count > 0)
-            {
-                SelectedAction = Actions[Math.Min(index, Actions.Count - 1)];
-            }
-            else
-            {
-                SelectedAction = null;
-            }
-
-            StatusMessage = LocalizationService.Current.GetString("EditorRemovedAction");
-        }
-
-        private bool CanMoveUp() => IsActionSelected && _selectedActionIndex > 0;
-
-        private void MoveUp()
-        {
-            if (SelectedAction == null || _selectedActionIndex <= 0) return;
-
-            var index = _selectedActionIndex;
-            var temp = Actions[index];
-            Actions[index] = Actions[index - 1];
-            Actions[index - 1] = temp;
-
-            // 更新 Order
-            Actions[index].Order = index;
-            Actions[index - 1].Order = index - 1;
-
-            SelectedAction = Actions[index - 1];
-            StatusMessage = LocalizationService.Current.GetString("EditorMovedUp");
-        }
-
-        private bool CanMoveDown() => IsActionSelected && _selectedActionIndex < Actions.Count - 1;
-
-        private void MoveDown()
-        {
-            if (SelectedAction == null || _selectedActionIndex >= Actions.Count - 1) return;
-
-            var index = _selectedActionIndex;
-            var temp = Actions[index];
-            Actions[index] = Actions[index + 1];
-            Actions[index + 1] = temp;
-
-            // 更新 Order
-            Actions[index].Order = index;
-            Actions[index + 1].Order = index + 1;
-
-            SelectedAction = Actions[index + 1];
-            StatusMessage = LocalizationService.Current.GetString("EditorMovedDown");
-        }
+        private bool CanRemoveAction() => CanEdit && IsActionSelected;
 
         private async System.Threading.Tasks.Task CaptureScreenshotAsync(bool alternate = false)
         {
@@ -1546,7 +1449,6 @@ namespace Ming_AutoClicker.ViewModels
             var cancellationToken = testCancellation.Token;
 
             _isTestingMatch = true;
-            OnPropertyChanged(nameof(IsTestingMatch));
             CommandManager.InvalidateRequerySuggested();
             StatusMessage = LocalizationService.Current.GetString("EditorTestingMatch");
 
@@ -1619,13 +1521,12 @@ namespace Ming_AutoClicker.ViewModels
                 if (matchWindow is { IsClosed: false }) matchWindow.Close();
                 hiddenWindows?.Dispose();
                 _isTestingMatch = false;
-                OnPropertyChanged(nameof(IsTestingMatch));
                 _matchTestCancellation = null;
                 CommandManager.InvalidateRequerySuggested();
             }
             if (dispatcher.HasShutdownStarted) return;
             if (errorMessage != null) ShowMessage(errorMessage, icon: MessageBoxImage.Error);
-            if (helpAction != null && Actions.Contains(action))
+            if (helpAction != null && _nodes.ContainsKey(action))
             {
                 SelectedAction = action;
                 ImageAdvancedExpanded = true;
@@ -1664,6 +1565,12 @@ namespace Ming_AutoClicker.ViewModels
             OnUIThread(() =>
             {
                 StatusMessage = LocalizationService.Current.GetString("StatusReady");
+                OnPropertyChanged(nameof(ActionLibrary));
+                OnPropertyChanged(nameof(Placements));
+                OnPropertyChanged(nameof(InsertAt));
+                RefreshParameters();
+                BuildRows();
+                RefreshExecution();
                 OnPropertyChanged(nameof(KeyPressPreview));
                 OnPropertyChanged(nameof(MacroTargetWarning));
                 OnPropertyChanged(nameof(ColorOperationChoices));
@@ -1677,6 +1584,7 @@ namespace Ming_AutoClicker.ViewModels
         {
             if (disposing)
             {
+                DisposeTree();
                 _matchTestCancellation?.Cancel();
                 // 取消事件订阅
                 if (_collectionChangedHandler != null)

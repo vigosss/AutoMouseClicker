@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 
 namespace Ming_AutoClicker.Models
@@ -14,7 +15,8 @@ namespace Ming_AutoClicker.Models
         MouseScroll,
         KeyPress,
         ExecuteMacro,
-        FindColor
+        FindColor,
+        Flow
     }
 
     /// <summary>
@@ -22,6 +24,12 @@ namespace Ming_AutoClicker.Models
     /// </summary>
     public abstract class MacroAction
     {
+        public string Id { get; set; } = Guid.NewGuid().ToString();
+        public bool Enabled { get; set; } = true;
+        public bool Breakpoint { get; set; }
+        public ObservableCollection<MacroAction> Children { get; set; } = [];
+        public ObservableCollection<MacroAction> ElseChildren { get; set; } = [];
+
         /// <summary>
         /// 动作执行顺序
         /// </summary>
@@ -42,7 +50,15 @@ namespace Ming_AutoClicker.Models
         /// </summary>
         public abstract string GetDescription();
 
-        public abstract MacroAction Clone();
+        // Undo, snapshots and persistence preserve identity. Pasting into the same
+        // macro explicitly allocates fresh IDs through MacroTree.RenewIds.
+        public virtual MacroAction Clone()
+        {
+            var copy = (MacroAction)MemberwiseClone();
+            copy.Children = new(Children.Select(child => child.Clone()));
+            copy.ElseChildren = new(ElseChildren.Select(child => child.Clone()));
+            return copy;
+        }
 
         [JsonIgnore]
         public string Description => GetDescription();

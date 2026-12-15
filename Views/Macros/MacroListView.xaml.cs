@@ -1,4 +1,3 @@
-using System;
 using System.Windows;
 using System.Windows.Controls;
 using Ming_AutoClicker.Models;
@@ -17,6 +16,9 @@ namespace Ming_AutoClicker.Views.Macros
         {
             InitializeComponent();
         }
+
+        private void OnItemRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
+
         private void OnHotkeyClick(object sender, RoutedEventArgs e) { if (sender is FrameworkElement f && f.DataContext is MacroProfile m) RequestHotkey?.Invoke(this,m); }
 
         private void OnEditClick(object sender, RoutedEventArgs e)

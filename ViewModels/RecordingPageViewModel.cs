@@ -7,6 +7,7 @@ using Microsoft.Win32;
 using Ming_AutoClicker.Helpers;
 using Ming_AutoClicker.Models;
 using Ming_AutoClicker.Services;
+using Ming_AutoClicker.Views.Shared;
 
 namespace Ming_AutoClicker.ViewModels;
 
@@ -23,7 +24,6 @@ internal sealed record RecordingButtonPress(int Timestamp, uint VirtualKey = 0)
 
 public sealed class RecordingItemViewModel : ViewModelBase
 {
-    private readonly RecordingPageViewModel _owner;
     public Recording Model { get; }
     public string Id => Model.Id;
     public string Name => Model.Name;
@@ -34,9 +34,7 @@ public sealed class RecordingItemViewModel : ViewModelBase
     public string HotkeyText => Model.Hotkey == null
         ? LocalizationService.Current.GetString("RecordingSetHotkey")
         : $"{LocalizationService.Current.GetString("RecordingSetHotkey")} · {HotkeyGestureHelper.Format(Model.Hotkey)}";
-    public bool IsSelected => ReferenceEquals(_owner.SelectedRecording, this);
     public ICommand SelectCommand { get; }
-    public ICommand CancelSelectCommand { get; }
     public ICommand RenameCommand { get; }
     public ICommand DeleteCommand { get; }
     public ICommand OptimizeCommand { get; }
@@ -45,9 +43,7 @@ public sealed class RecordingItemViewModel : ViewModelBase
     public RecordingItemViewModel(Recording model, RecordingPageViewModel owner)
     {
         Model = model;
-        _owner = owner;
         SelectCommand = new RelayCommand(_ => owner.SelectedRecording = this, _ => owner.IsIdle);
-        CancelSelectCommand = owner.ClearSelectionCommand;
         RenameCommand = new RelayCommand(_ => owner.RequestRename(this), _ => owner.IsIdle);
         DeleteCommand = new RelayCommand(_ => owner.Delete(this), _ => owner.IsIdle);
         OptimizeCommand = new RelayCommand(_ => owner.RequestOptimize(this), _ => owner.IsIdle);
@@ -57,7 +53,6 @@ public sealed class RecordingItemViewModel : ViewModelBase
     public void Refresh()
     {
         OnPropertyChanged(nameof(Name));
-        OnPropertyChanged(nameof(IsSelected));
         OnPropertyChanged(nameof(DurationText));
         OnPropertyChanged(nameof(ActionCountText));
         OnPropertyChanged(nameof(HotkeyText));
@@ -76,6 +71,7 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     private RecordingSessionResult _lastResult;
     private bool _recordSession = true, _infiniteLoop, _starting, _disposed, _exitPending;
     private Task<PlaybackOutcome>? _playbackTask;
+    private PlaybackOptions? _scheduledOptions;
     private int _recordedCount, _completedCount, _totalCount, _currentLoop, _runLoopCount = 1;
     private long _session, _clockStarted;
     private TimeSpan _elapsed;
@@ -83,6 +79,23 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     private string _speedText = "1.0", _loopText = "1", _intervalText = "0";
     private string? _errorMessage;
     private Action<int>? _recordedHandler;
+    private DesktopBounds _captureDesktop = new();
+    private WindowBinding? _captureWindow;
+    private string? _activeHotkey;
+    public Func<bool>? CanStartSession { get; set; }
+    public RecordingStorageService Storage => _storage;
+    public event Action<MacroProfile>? ConvertToMacroRequested;
+    public WindowBinding? TargetWindow => HasSelection ? SelectedRecording!.Model.Window : _captureWindow;
+    public string TargetSummary => TargetWindow?.ToString() ?? Text("InputDesktop");
+    public string BindWindowTooltip => Text(!IsIdle ? "RecordingBindingBusy" :
+        !HasSelection ? "InputRecordingTarget" :
+        TargetWindow == null ? "RecordingDesktopBinding" : "RecordingRebindWindow");
+    public string UnbindWindowTooltip => Text(!IsIdle ? "RecordingBindingBusy" :
+        TargetWindow == null ? "RecordingNoWindow" :
+        HasSelection ? "RecordingKeepWindow" : "RecordingUnbindWindow");
+    public ICommand ConvertToMacroCommand { get; }
+    public ICommand BindWindowCommand { get; }
+    public ICommand UnbindWindowCommand { get; }
 
     public ObservableCollection<RecordingItemViewModel> Recordings { get; } = new();
 
@@ -97,7 +110,6 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
                 return;
             }
             if (!SetProperty(ref _selected, value)) return;
-            foreach (var item in Recordings) item.Refresh();
             ResetSession();
             OnPropertyChanged(nameof(HasSelection));
             NotifyState();
@@ -131,9 +143,9 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
         }
     }
 
-    public string SpeedText { get => _speedText; set => SetOption(ref _speedText, value, nameof(SpeedText)); }
-    public string LoopCountText { get => _loopText; set => SetOption(ref _loopText, value, nameof(LoopCountText)); }
-    public string LoopIntervalText { get => _intervalText; set => SetOption(ref _intervalText, value, nameof(LoopIntervalText)); }
+    public string SpeedText { get => _scheduledOptions?.SpeedFactor.ToString(CultureInfo.InvariantCulture) ?? _speedText; set => SetOption(ref _speedText, value, nameof(SpeedText)); }
+    public string LoopCountText { get => _scheduledOptions?.LoopCount.ToString(CultureInfo.InvariantCulture) ?? _loopText; set => SetOption(ref _loopText, value, nameof(LoopCountText)); }
+    public string LoopIntervalText { get => _scheduledOptions?.LoopInterval.ToString(CultureInfo.InvariantCulture) ?? _intervalText; set => SetOption(ref _intervalText, value, nameof(LoopIntervalText)); }
     public double SpeedFactor
     {
         get => TrySpeed(out var speed) ? speed : 1;
@@ -149,7 +161,7 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     public int LoopInterval { get => int.TryParse(LoopIntervalText, out var interval) ? interval : 0; set => LoopIntervalText = value.ToString(CultureInfo.InvariantCulture); }
     public bool IsInfiniteLoop
     {
-        get => _infiniteLoop;
+        get => _scheduledOptions != null ? _scheduledOptions.LoopCount == -1 : _infiniteLoop;
         set
         {
             if (!IsIdle || !SetProperty(ref _infiniteLoop, value)) return;
@@ -168,15 +180,26 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     };
     public string Error => string.Join(" ", new[] { this[nameof(SpeedText)], this[nameof(LoopCountText)], this[nameof(LoopIntervalText)] }.Where(x => x.Length > 0));
     public bool HasValidationErrors => Error.Length > 0;
-    private bool CanStart => IsIdle && (!HasSelection || SelectedRecording!.Model.ActionCount > 0 && !HasValidationErrors);
+    private bool CanStart => IsIdle && CanStartSession?.Invoke() != false &&
+        (!HasSelection || SelectedRecording!.Model.ActionCount > 0 && !HasValidationErrors);
 
-    public string StartButtonText => State switch
+    internal string? ActiveHotkey
     {
-        RecordingState.Recording or RecordingState.RecordPaused => Text("RecordingStop"),
-        RecordingState.Playing or RecordingState.PlayPaused => Text("PlaybackStop"),
-        RecordingState.Stopping => Text("RecordingStatusStopping"),
-        _ => Text(HasSelection ? "PlaybackStart" : "RecordingStart")
+        get => _activeHotkey;
+        set { if (SetProperty(ref _activeHotkey, value)) OnPropertyChanged(nameof(PrimaryActionText)); }
+    }
+
+    private string PrimaryActionKey => State switch
+    {
+        RecordingState.Recording or RecordingState.RecordPaused => "RecordingStop",
+        RecordingState.Playing or RecordingState.PlayPaused => "PlaybackStop",
+        RecordingState.Stopping => "RecordingStatusStopping",
+        _ => HasSelection ? "PlaybackStart" : "RecordingStart"
     };
+    public string StartButtonText => Text(PrimaryActionKey);
+    public string PrimaryActionText => !string.IsNullOrWhiteSpace(ActiveHotkey) && PrimaryActionCommand.CanExecute(null)
+        ? LocalizationService.Current.Format(PrimaryActionKey + "Hint", ActiveHotkey.Replace(" + ", "+"))
+        : StartButtonText;
     public string StopButtonTooltip => Text(_recordSession ? "RecordingStopTooltip" : "PlaybackStopTooltip");
     public string StatusLabel => State switch
     {
@@ -222,12 +245,7 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     public ICommand PauseCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand ClearSelectionCommand { get; }
-    public ICommand StartRecordingCommand { get; }
-    public ICommand StopRecordingCommand => StopCommand;
-    public ICommand PauseRecordingCommand => PauseCommand;
     public ICommand StartPlaybackCommand { get; }
-    public ICommand StopPlaybackCommand => StopCommand;
-    public ICommand PausePlaybackCommand => PauseCommand;
     public ICommand ImportCommand { get; }
     public ICommand ExportCommand { get; }
     public ICommand HelpCommand { get; }
@@ -246,14 +264,21 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
         PrimaryActionCommand = new RelayCommand(input => Toggle(input as RecordingButtonPress),
             _ => !_disposed && !_starting && !IsStopping && (IsSessionActive || CanStart));
         StartCommand = new RelayCommand(_ => Start(), _ => CanStart);
-        PauseCommand = new RelayCommand(_ => TogglePause(), _ => !IsStopping && (IsRecording || IsPlaying));
+        PauseCommand = new RelayCommand(input => TogglePause(input as RecordingButtonPress), _ => !IsStopping && (IsRecording || IsPlaying));
         StopCommand = new RelayCommand(_ => Stop(), _ => !IsStopping && (IsRecording || IsPlaying));
         ClearSelectionCommand = new RelayCommand(_ => SelectedRecording = null, _ => IsIdle && HasSelection);
-        StartRecordingCommand = new RelayCommand(_ => StartRecording(), _ => CanStart && !HasSelection);
         StartPlaybackCommand = new RelayCommand(_ => _ = StartPlaybackAsync(), _ => CanStart && HasSelection);
         ImportCommand = new RelayCommand(_ => Import(), _ => IsIdle);
         ExportCommand = new RelayCommand(_ => Export(), _ => IsIdle && HasSelection);
-        HelpCommand = new RelayCommand(_ => ShowMessage(Text("RecordingHelpText"), Text("RecordingHelpTitle")));
+        HelpCommand = new RelayCommand(_ => ShowMessage(Text("RecordingHelpText") + "\n\n" +
+            Text("InputRecordingHelp"), Text("RecordingHelpTitle")));
+        ConvertToMacroCommand = new RelayCommand(_ => ConvertToMacro(),
+            _ => IsIdle && SelectedRecording?.Model.ActionCount > 0 && CanStartSession?.Invoke() != false);
+        BindWindowCommand = new RelayCommand(_ =>
+        {
+            if (WindowInputService.PickWindow() is { } window) SetWindow(window);
+        }, _ => IsIdle && (!HasSelection || TargetWindow != null));
+        UnbindWindowCommand = new RelayCommand(_ => SetWindow(null), _ => IsIdle && !HasSelection && TargetWindow != null);
         foreach (var recording in storage.LoadAll()) Recordings.Add(new(recording, this));
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _timer.Tick += OnTimerTick;
@@ -261,6 +286,41 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     }
 
     public void Toggle() => Toggle(null);
+
+    public void AddImported(Recording recording)
+    {
+        if (Recordings.All(item => item.Id != recording.Id))
+            Recordings.Add(new RecordingItemViewModel(recording.DeepClone(), this));
+    }
+
+    private void ConvertToMacro()
+    {
+        if (!IsIdle || SelectedRecording == null || CanStartSession?.Invoke() == false) return;
+        try { ConvertToMacroRequested?.Invoke(RecordingMacroConverter.Convert(SelectedRecording.Model)); }
+        catch (Exception ex) { ShowMessage(ex.Message, Text("InputConvert"), System.Windows.MessageBoxImage.Error); }
+    }
+
+    public void SetWindow(WindowBinding? window)
+    {
+        if (!IsIdle) return;
+        if (SelectedRecording is { } selected)
+        {
+            // Rebind only an existing client-coordinate recording. Never reinterpret a
+            // client position as a desktop pixel, even if its original target disappeared.
+            if (window == null || selected.Model.Window is not { } original) return;
+            var updated = selected.Model.DeepClone();
+            updated.Window = window with { Dpi = original.Dpi };
+            try { _storage.Save(updated); }
+            catch (Exception ex)
+            {
+                ShowMessage(ex.Message, Text("InputBind"), System.Windows.MessageBoxImage.Error);
+                return;
+            }
+            selected.Model.Window = updated.Window;
+        }
+        else _captureWindow = window;
+        NotifyState();
+    }
 
     public void Toggle(HotkeyModifierKeys modifiers) => Toggle(null, modifiers);
 
@@ -294,6 +354,8 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
         SetState(RecordingState.Recording);
         try
         {
+            _captureDesktop = PlaybackService.DesktopSnapshot();
+            _hook.SetWindow(_captureWindow);
             _hook.StartRecording();
             StartClock();
         }
@@ -350,11 +412,10 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
             _lastResult = RecordingSessionResult.Stopped;
             if (actions.Count > 0)
             {
-                var bounds = Win32Api.GetVirtualScreenBounds();
                 var recording = new Recording
                 {
                     Name = LocalizationService.Current.Format("RecordingDefaultName", DateTimeOffset.Now.ToUnixTimeSeconds()),
-                    DesktopBounds = new DesktopBounds { X = bounds.x, Y = bounds.y, Width = bounds.width, Height = bounds.height },
+                    DesktopBounds = _captureDesktop, Window = _captureWindow,
                     KeyboardLayout = Win32Api.GetKeyboardLayout(0).ToInt64().ToString("X"),
                     Actions = actions
                 };
@@ -377,21 +438,55 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
         }
     }
 
-    public async Task StartPlaybackAsync()
+    public Task StartPlaybackAsync()
     {
-        if (!CanStart || SelectedRecording == null) return;
+        if (!CanStart || SelectedRecording == null) return Task.CompletedTask;
         var recording = SelectedRecording.Model.DeepClone();
         var options = new PlaybackOptions { SpeedFactor = SpeedFactor, LoopCount = IsInfiniteLoop ? -1 : LoopCount, LoopInterval = LoopInterval };
+        return PlayAsync(recording, options, scheduled: false);
+    }
+
+    internal static bool DisplayChanged(Recording recording) =>
+        recording.Window == null && recording.DesktopBounds.DiffersFrom(PlaybackService.DesktopSnapshot());
+
+    internal Task PlayScheduledAsync(Recording recording, PlaybackOptions options)
+    {
+        if (!IsIdle || recording.Id != SelectedRecording?.Id || recording.ActionCount == 0)
+            throw new InvalidOperationException(Text("ScheduleSkipInvalid"));
+        return PlayAsync(recording, options, scheduled: true);
+    }
+
+    // Temporarily show the task's settings without overwriting the user's manual options.
+    private void ShowScheduledOptions(PlaybackOptions? options)
+    {
+        _scheduledOptions = options;
+        OnPropertyChanged(nameof(SpeedText));
+        OnPropertyChanged(nameof(SpeedFactor));
+        OnPropertyChanged(nameof(SpeedDisplayText));
+        OnPropertyChanged(nameof(LoopCountText));
+        OnPropertyChanged(nameof(LoopIntervalText));
+        OnPropertyChanged(nameof(IsInfiniteLoop));
+        NotifyOptions();
+    }
+
+    private async Task PlayAsync(Recording recording, PlaybackOptions options, bool scheduled)
+    {
         _starting = true;
         NotifyState();
         try
         {
-            var current = Win32Api.GetVirtualScreenBounds();
-            var old = recording.DesktopBounds;
-            if (old.Width > 0 && (old.X != current.x || old.Y != current.y || old.Width != current.width || old.Height != current.height)
-                && !ShowConfirm(Text("RecordingDisplayChangedMessage"), Text("RecordingDisplayChangedTitle"))) return;
+            if (DisplayChanged(recording))
+            {
+                if (scheduled) throw new InvalidOperationException(Text("ScheduleSkipDisplay"));
+                var dialog = new DialogWindow(Text("InputMappingWarning"), Text("RecordingDisplayChangedTitle"),
+                    DialogType.Warning, DialogButtons.OKCancel);
+                ((System.Windows.Controls.Button)dialog.ButtonPanel.Children[1]).Content = Text("InputMapAndPlay");
+                dialog.ShowDialog();
+                if (dialog.DialogResultValue != true) return;
+            }
             if (_exitPending || _disposed) return;
             ResetSession();
+            if (scheduled) ShowScheduledOptions(options);
             _recordSession = false;
             _totalCount = recording.ActionCount;
             _currentLoop = 1;
@@ -425,7 +520,12 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
             StartClock();
             try
             {
-                _playbackTask = _playback.StartPlaybackAsync(recording, options, ReportProgress);
+                var execution = new PlaybackOptions
+                {
+                    LoopCount = options.LoopCount, LoopInterval = options.LoopInterval,
+                    SpeedFactor = options.SpeedFactor, RejectDisplayChanges = scheduled
+                };
+                _playbackTask = _playback.StartPlaybackAsync(recording, execution, ReportProgress);
                 var outcome = await _playbackTask;
                 if (!_disposed && session == _session)
                     _lastResult = outcome == PlaybackOutcome.Completed ? RecordingSessionResult.Completed : RecordingSessionResult.Stopped;
@@ -446,7 +546,12 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
                 }
             }
         }
-        finally { _starting = false; if (!_disposed) NotifyState(); }
+        finally
+        {
+            if (_scheduledOptions != null && !_disposed) ShowScheduledOptions(null);
+            _starting = false;
+            if (!_disposed) NotifyState();
+        }
     }
 
     /// <summary>Keep input cleanup alive before the process exits, without blocking the dispatcher.</summary>
@@ -481,12 +586,16 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
         if (!_disposed) NotifyState();
     }
 
-    private void TogglePause()
+    private void TogglePause(RecordingButtonPress? press)
     {
         switch (State)
         {
             case RecordingState.Recording:
-                _hook.PauseRecording(); StopClock(); SetState(RecordingState.RecordPaused); break;
+                if (press != null) _hook.PauseAtControl(press.Timestamp, press.VirtualKey);
+                else _hook.PauseRecording();
+                StopClock();
+                SetState(RecordingState.RecordPaused);
+                break;
             case RecordingState.RecordPaused:
                 _hook.ResumeRecording(); StartClock(); SetState(RecordingState.Recording); break;
             case RecordingState.Playing:
@@ -535,9 +644,10 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     private void NotifyState()
     {
         foreach (var name in new[] { nameof(State), nameof(IsSessionActive), nameof(IsIdle), nameof(IsPaused), nameof(IsStopping), nameof(IsRecording), nameof(IsPlaying),
-            nameof(CanEditPlaybackOptions), nameof(CanEditLoopCount), nameof(StartButtonText),
+            nameof(CanEditPlaybackOptions), nameof(CanEditLoopCount), nameof(StartButtonText), nameof(PrimaryActionText),
             nameof(StopButtonTooltip), nameof(StatusLabel), nameof(StatusText), nameof(CompactStatusText),
-            nameof(ElapsedStatusText), nameof(LastResult) })
+            nameof(ElapsedStatusText), nameof(LastResult), nameof(TargetWindow), nameof(TargetSummary),
+            nameof(BindWindowTooltip), nameof(UnbindWindowTooltip) })
             OnPropertyChanged(name);
         CommandManager.InvalidateRequerySuggested();
     }
@@ -560,6 +670,7 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     }
     private void NotifyOptions()
     {
+        OnPropertyChanged(nameof(PrimaryActionText));
         OnPropertyChanged(nameof(HasValidationErrors));
         OnPropertyChanged(nameof(Error));
         OnPropertyChanged(nameof(StatusText));
@@ -587,7 +698,11 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
     internal void OnRecordingOptimized(RecordingItemViewModel item)
     {
         item.Refresh();
-        if (IsIdle && ReferenceEquals(SelectedRecording, item)) ResetSession();
+        if (IsIdle && ReferenceEquals(SelectedRecording, item))
+        {
+            ResetSession();
+            OnPropertyChanged(nameof(PrimaryActionText));
+        }
         CommandManager.InvalidateRequerySuggested();
     }
     internal void Delete(RecordingItemViewModel item)
@@ -623,8 +738,6 @@ public sealed class RecordingPageViewModel : ViewModelBase, IDataErrorInfo
         try
         {
             var recording = _storage.ImportFromFile(dialog.FileName);
-            recording.Hotkey = null;
-            _storage.Save(recording);
             var item = new RecordingItemViewModel(recording, this);
             Recordings.Add(item);
             SelectedRecording = item;

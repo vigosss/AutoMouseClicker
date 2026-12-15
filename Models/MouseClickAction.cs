@@ -56,19 +56,6 @@ namespace Ming_AutoClicker.Models
         /// <summary>
         /// 深拷贝
         /// </summary>
-        public override MouseClickAction Clone()
-        {
-            return new MouseClickAction
-            {
-                Order = Order,
-                Note = Note,
-                X = X,
-                Y = Y,
-                PositionSource = PositionSource,
-                VariableName = VariableName,
-                HoldDurationMs = HoldDurationMs,
-                Operation = Operation
-            };
-        }
+        public override MouseClickAction Clone() => (MouseClickAction)base.Clone();
     }
 }

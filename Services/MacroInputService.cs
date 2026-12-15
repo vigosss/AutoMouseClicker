@@ -27,6 +27,7 @@ public sealed class MacroInputService
 {
     private static readonly uint[] ModifierVirtualKeys = { 0xA2, 0xA3, 0xA4, 0xA5, 0xA0, 0xA1, 0x5B, 0x5C };
     private readonly IMacroInputSender _sender;
+    internal IMacroInputSender Sender => _sender;
 
     public MacroInputService(IMacroInputSender? sender = null) => _sender = sender ?? new Win32MacroInputSender();
 

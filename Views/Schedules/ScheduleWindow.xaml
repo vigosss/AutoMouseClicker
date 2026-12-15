@@ -1,0 +1,114 @@
+<Window x:Class="Ming_AutoClicker.Views.Schedules.ScheduleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:helpers="clr-namespace:Ming_AutoClicker.Helpers"
+        xmlns:icons="http://metro.mahapps.com/winfx/xaml/iconpacks"
+        Title="{DynamicResource ScheduleManagerTitle}" Style="{StaticResource PixelWindow}"
+        Width="960" Height="448" MinWidth="680" MinHeight="300"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+            <Setter Property="Margin" Value="10,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,12" LastChildFill="False">
+            <TextBlock Text="{DynamicResource ScheduleListTitle}" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center"/>
+            <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="{DynamicResource ScheduleListCreate}"
+                    helpers:PixelIcon.Kind="{x:Static icons:PackIconPixelartIconsKind.AddBox}"
+                    Style="{StaticResource PrimaryButton}" Click="OnCreate"/>
+            <CheckBox x:Name="DisableAll" DockPanel.Dock="Right" Margin="12,0,16,0"
+                      VerticalAlignment="Center" Content="{DynamicResource ScheduleListDisable}" Click="OnDisableAll"/>
+        </DockPanel>
+        <DataGrid x:Name="TaskGrid" Grid.Row="1" IsReadOnly="True" CanUserReorderColumns="False"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                  AutoGenerateColumns="False" SelectionMode="Single" RowHeight="48">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{DynamicResource ScheduleListName}" Width="*" MinWidth="116"
+                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Task.Name}"/>
+                <DataGridTextColumn Header="{DynamicResource ScheduleListType}" Width="86"
+                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Kind}"/>
+                <DataGridTextColumn Header="{DynamicResource ScheduleListFile}" Width="*" MinWidth="116"
+                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Target.Name}"/>
+                <DataGridTextColumn Header="{DynamicResource ScheduleListFrequency}" Width="92"
+                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Frequency}"/>
+                <DataGridTextColumn Header="{DynamicResource ScheduleListTime}" Width="200"
+                                    ElementStyle="{StaticResource CellText}" Binding="{Binding TimeText}"/>
+                <DataGridTemplateColumn Header="{DynamicResource ScheduleListStatus}" Width="184" MinWidth="184">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="10,0" VerticalAlignment="Center">
+                                <CheckBox IsEnabled="{Binding HasTarget}" VerticalAlignment="Center"
+                                          IsChecked="{Binding IsEnabled, Mode=OneWay}" Click="OnToggleTask"
+                                          AutomationProperties.Name="{Binding State}">
+                                    <TextBlock Text="{Binding State}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasTarget}" Value="False">
+                                                        <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </CheckBox>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ResultText}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <TextBlock Text="·" Style="{StaticResource CaptionText}" Margin="6,0"/>
+                                    <TextBlock x:Name="ResultText" Text="{Binding ResultText}" Foreground="{Binding ResultBrush}"
+                                               TextWrapping="NoWrap" AutomationProperties.HelpText="{Binding Task.LastResult}"
+                                               ToolTipService.IsEnabled="{Binding ShowDetails}" ToolTipService.InitialShowDelay="400"
+                                               ToolTipService.ShowDuration="60000" ToolTipService.BetweenShowDelay="0">
+                                        <TextBlock.ToolTip>
+                                            <ToolTip Placement="Bottom" VerticalOffset="4"
+                                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                     BorderBrush="{Binding ResultBrush}">
+                                                <StackPanel MaxWidth="360">
+                                                    <TextBlock Text="{Binding ResultText}" Foreground="{Binding ResultBrush}"/>
+                                                    <TextBlock Text="{Binding Detail}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </ToolTip>
+                                        </TextBlock.ToolTip>
+                                    </TextBlock>
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="{DynamicResource ScheduleListActions}" Width="108">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Style="{StaticResource IconButton}" ToolTip="{DynamicResource MacroEdit}"
+                                        AutomationProperties.Name="{DynamicResource MacroEdit}"
+                                        helpers:PixelIcon.Kind="{x:Static icons:PackIconPixelartIconsKind.Edit}" Click="OnEdit"/>
+                                <Button Style="{StaticResource IconButton}" Margin="6,0,0,0" Foreground="{StaticResource DangerBrush}"
+                                        AutomationProperties.Name="{DynamicResource MacroDelete}" ToolTip="{DynamicResource MacroDelete}"
+                                        helpers:PixelIcon.Kind="{x:Static icons:PackIconPixelartIconsKind.Trash}" Click="OnDelete"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock x:Name="EmptyNotice" Grid.Row="1" Text="{DynamicResource ScheduleListEmpty}"
+                   IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionText}" TextWrapping="Wrap"/>
+    </Grid>
+</Window>

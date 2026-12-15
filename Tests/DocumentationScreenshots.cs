@@ -15,6 +15,7 @@ using Ming_AutoClicker.ViewModels;
 using Ming_AutoClicker.Views.AutoClick;
 using Ming_AutoClicker.Views.Macros;
 using Ming_AutoClicker.Views.Recordings;
+using Ming_AutoClicker.Views.Schedules;
 using Ming_AutoClicker.Views.Settings;
 
 namespace Ming_AutoClicker.Tests;
@@ -22,8 +23,11 @@ namespace Ming_AutoClicker.Tests;
 internal static partial class Program
 {
     // Deliberately opt-in: the regression suite never replaces checked-in documentation images.
-    private static int RunDocumentationScreenshots()
+    private static int RunDocumentationScreenshots(bool scheduleOnly)
     {
+        bool editorOnly = Environment.GetCommandLineArgs().Contains("--tree-editor-only");
+        bool recordingOnly = Environment.GetCommandLineArgs().Contains("--recording-only");
+        bool inputOnly = Environment.GetCommandLineArgs().Contains("--input-upgrade-only");
         var repository = FindDocumentationRepository();
         var images = Path.Combine(repository, "docs", "images");
         var originalLanguage = LocalizationService.Current.SelectedLanguage;
@@ -37,17 +41,38 @@ internal static partial class Program
                 var output = english ? Path.Combine(images, "en") : images;
                 Directory.CreateDirectory(output);
                 using var sample = new DocumentationSample(english);
-                RenderDocumentationMain(sample, 0, Path.Combine(output, "auto-clicker.png"));
-                RenderDocumentationMain(sample, 1, Path.Combine(output, "macro-list.png"));
-                RenderDocumentationMain(sample, 2, Path.Combine(output, "recording-playback.png"));
-                RenderDocumentationEditor(sample, Path.Combine(output, "macro-editor.png"));
-                RenderDocumentationSettings(language, Path.Combine(output, "settings.png"));
+                if (recordingOnly)
+                {
+                    RenderDocumentationMain(sample, 2, Path.Combine(output, "recording-playback.png"));
+                    Check(sample.Playback.Runs.Count == 0 && sample.Recordings.IsIdle);
+                    continue;
+                }
+                if (editorOnly)
+                {
+                    RenderDocumentationEditor(sample, Path.Combine(output, "macro-editor.png"));
+                    continue;
+                }
+                if (!scheduleOnly)
+                {
+                    RenderDocumentationMain(sample, 0, Path.Combine(output, "auto-clicker.png"));
+                    RenderDocumentationClickOptions(english, Path.Combine(output, "auto-click-options.png"));
+                    RenderDocumentationMain(sample, 2, Path.Combine(output, "recording-playback.png"));
+                    if (inputOnly)
+                    {
+                        Check(sample.Playback.Runs.Count == 0 && sample.Recordings.IsIdle);
+                        continue;
+                    }
+                    RenderDocumentationMain(sample, 1, Path.Combine(output, "macro-list.png"));
+                    RenderDocumentationEditor(sample, Path.Combine(output, "macro-editor.png"));
+                    RenderDocumentationSettings(language, Path.Combine(output, "settings.png"));
+                }
+                RenderDocumentationSchedules(sample, english, output);
                 Check(sample.Playback.Runs.Count == 0 && sample.Recordings.IsIdle,
                     "Documentation generation must never start capture or playback.");
             }
         }
         finally { LocalizationService.Current.ApplyLanguage(originalLanguage); }
-        Console.WriteLine($"Generated 10 documentation screenshots in {images}");
+        Console.WriteLine($"Generated {(editorOnly || recordingOnly ? 2 : scheduleOnly || inputOnly ? 6 : 18)} documentation screenshots in {images}");
         return 0;
     }
 
@@ -60,20 +85,55 @@ internal static partial class Program
         throw new InvalidOperationException("Run --docs-screenshots from a Ming-AutoClicker source checkout.");
     }
 
+    private static AutoClickOptions DocumentationClickOptions(bool english) => new()
+    {
+        Count = 25, HoldMs = 20, HighPrecision = true, RandomInterval = true,
+        X = 320, Y = 450, FixedPosition = true, OffsetX = 4, OffsetY = 2, Background = true,
+        Window = new WindowBinding { Title = english ? "Orders" : "订单系统", ProcessName = "Orders", ClassName = "OrdersView" }
+    };
+
+    private static void RenderDocumentationClickOptions(bool english, string destination)
+    {
+        var sender = new FakeInputSender();
+        using var clicks = new AutoClickViewModel(new AutoClickService(sender, new InputClock())) { ActiveHotkey = "F8" };
+        clicks.ApplyOptions(DocumentationClickOptions(english));
+        var window = new AutoClickOptionsWindow(clicks.Options, clicks);
+        try
+        {
+            var root = PixelWindowRoot(window);
+            PixelLayout(root, (int)window.Width, (int)window.Height, 96);
+            // Capture the entire localized form even when the dialog would normally scroll.
+            var viewport = Descendants<ScrollViewer>((FrameworkElement)window.Content).First();
+            if (viewport.ScrollableHeight >= 1)
+                PixelLayout(root, (int)window.Width, (int)Math.Ceiling(window.Height + viewport.ScrollableHeight), 96);
+            PixelCheckClickOptions(window, root, "Documentation click options");
+            Check(((CheckBox)window.FindName("BackgroundMode")).IsChecked == true);
+            Check(((CheckBox)window.FindName("RandomInterval")).IsChecked == true);
+            Check(((CheckBox)window.FindName("RandomPosition")).IsChecked == true);
+            Check(((TextBlock)window.FindName("Target")).Text.Contains(clicks.Options.Window!.Title));
+            Check(!clicks.IsRunning && sender.Batches.Count == 0 && sender.Positions.Count == 0);
+            Check(Descendants<ScrollViewer>(root).All(scroll => scroll.ScrollableHeight < 1),
+                "Click settings must fit in the documentation image.");
+            SaveDocumentationWindow(window, root, destination);
+        }
+        finally { window.Close(); }
+    }
+
     private static void RenderDocumentationMain(DocumentationSample sample, int tab, string destination)
     {
         var data = new DocumentationMainData(sample.Macros, tab);
+        var sender = new FakeInputSender();
+        using var clicks = new AutoClickViewModel(new AutoClickService(sender, new InputClock()))
+        {
+            ActiveHotkey = data.ActiveHotkeyDescription
+        };
         var window = new MainWindow { Width = 820, Height = 620, DataContext = data };
         try
         {
             var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
                 .InformationalVersion ?? typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
             ((TextBlock)window.FindName("VersionText")).Text = "v" + version.Split('+', '-')[0];
-            ((AutoClickView)window.FindName("AutoClickView")).DataContext = new PixelAutoClickData
-            {
-                HotkeyHintText = LocalizationService.Current.Format("AutoClickStartHint", data.ActiveHotkeyDescription,
-                    LocalizationService.Current.GetString("MouseButtonLeft"))
-            };
+            ((AutoClickView)window.FindName("AutoClickView")).DataContext = clicks;
             ((RecordingPage)window.FindName("RecordingPage")).DataContext = sample.Recordings;
             var root = PixelWindowRoot(window);
             PixelLayout(root, 820, 620, 96);
@@ -85,8 +145,9 @@ internal static partial class Program
             if (tab == 0)
             {
                 var auto = (AutoClickView)window.FindName("AutoClickView");
-                PixelCheckPanelContent((Border)auto.FindName("AutoClickSettings"), "Documentation auto-click settings");
-                PixelCheckPanelContent((Border)auto.FindName("AutoClickFooter"), "Documentation auto-click footer");
+                PixelCheckClickPage(auto, clicks, "Documentation auto-click page");
+                Check(((TextBlock)auto.FindName("AutoClickHotkeyHint")).Text.Contains("F8"));
+                Check(!clicks.IsRunning && sender.Batches.Count == 0);
             }
             else if (tab == 1)
             {
@@ -98,6 +159,7 @@ internal static partial class Program
             else
             {
                 var recording = (RecordingPage)window.FindName("RecordingPage");
+                Check(((Button)recording.FindName("ConvertToMacroButton")).IsEnabled);
                 var list = (ListBox)recording.FindName("RecordingsList");
                 CheckDocumentationNames(list, sample.Recordings.Recordings.Select(item => item.Name));
                 var footer = (FrameworkElement)recording.FindName("RecordingFooter");
@@ -127,14 +189,26 @@ internal static partial class Program
     {
         using var capture = new ScreenCaptureService();
         using var matching = new ImageMatchService(capture);
-        using var model = new MacroEditorViewModel(new MacroStorageService(), capture, matching, sample.Macros[0].DeepClone());
-        model.SelectedAction = model.Actions.OfType<FindImageAction>().Single();
+        var profile = sample.Macros[0].DeepClone();
+        bool english = LocalizationService.Current.EffectiveLanguage == AppLanguage.English;
+        var image = profile.Actions.OfType<FindImageAction>().Single();
+        image.TimeoutMs = 0;
+        image.Operation = "SaveResult";
+        image.VariableName = "result";
+        image.Attempts = 3;
+        image.Note = english ? "Look for Confirm up to three times" : "查找确认按钮，最多 3 次";
+        var branch = new FlowAction { Kind = FlowKind.If, Expression = "result.found", Breakpoint = true };
+        branch.Children.Add(new MouseClickAction { PositionSource = ClickPositionSource.Variable, VariableName = "result.position" });
+        branch.ElseChildren.Add(new FlowAction { Kind = FlowKind.Stop, Note = english ? "No Confirm button found" : "未找到确认按钮" });
+        profile.Actions.Add(branch);
+        using var model = new MacroEditorViewModel(new MacroStorageService(), capture, matching, profile, sample.Macros);
+        model.SelectedAction = image;
         var view = new MacroEditorView { DataContext = model };
         var window = new Window
         {
             Title = LocalizationService.Current.Format("EditorWindowTitle", model.MacroName),
             Style = (Style)Application.Current.FindResource("PixelWindow"),
-            Width = 800, Height = 600, MinWidth = 700, MinHeight = 500,
+            Width = 1120, Height = 740, MinWidth = 700, MinHeight = 500,
             ResizeMode = ResizeMode.CanResize,
             Background = (Brush)Application.Current.FindResource("BackgroundBrush"),
             Content = view
@@ -142,9 +216,12 @@ internal static partial class Program
         try
         {
             var root = PixelWindowRoot(window);
-            PixelLayout(root, 800, 600, 96);
+            PixelLayout(root, 1120, 740, 96);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            root.UpdateLayout();
             Check(model.HasScreenshot, "Documentation must show the generated confirm-button template.");
-            Equal(5, model.Actions.Select(action => action.Type).Distinct().Count());
+            Check(model.LibraryOpen && model.Rows.Any(r => r.Alternate) && model.SavesImage);
+            Check(MacroTreeValidator.TryValidate(profile, out var reason), reason);
             var header = (FrameworkElement)view.FindName("EditorHeaderFrame");
             PixelCheckInside(header, view, "Documentation macro header");
             var name = (TextBox)view.FindName("EditorNameInput");
@@ -154,6 +231,65 @@ internal static partial class Program
             SaveDocumentationWindow(window, root, destination);
         }
         finally { view.DataContext = null; window.Content = null; window.Close(); }
+    }
+
+    private static void RenderDocumentationSchedules(DocumentationSample sample, bool english, string output)
+    {
+        // Use an isolated schedule store. Never arm its timer or bind an input handler.
+        using var service = new ScheduleService(sample.SchedulePath);
+        var daily = new ScheduledTask
+        {
+            Name = english ? "Daily report" : "每日报表", TargetId = sample.Macros[0].Id,
+            Frequency = ScheduleFrequency.Daily, LocalTime = new DateTime(2026, 11, 13, 8, 30, 0),
+            LastResultKind = ScheduleResultKind.Completed,
+            LastResult = LocalizationService.Current.GetString("StatusCompleted")
+        };
+        var weekly = new ScheduledTask
+        {
+            Name = english ? "Weekly form" : "每周填报", Target = ScheduleTarget.Recording,
+            TargetId = sample.Recordings.Recordings[0].Id, Frequency = ScheduleFrequency.Weekly,
+            LocalTime = new DateTime(2026, 11, 17, 14, 25, 0),
+            Weekdays = [DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday],
+            LastResultKind = ScheduleResultKind.Skipped,
+            LastResult = LocalizationService.Current.GetString("ScheduleSkipBusy"),
+            Playback = new PlaybackOptions { SpeedFactor = 1.5, LoopCount = 3, LoopInterval = 1000 }
+        };
+        service.Save(daily);
+        service.Save(weekly);
+        service.Save(new ScheduledTask
+        {
+            Name = english ? "Hourly check" : "每小时检查", TargetId = sample.Macros[1].Id,
+            Frequency = ScheduleFrequency.Hourly, LocalTime = daily.LocalTime.AddMinutes(-15), Enabled = false,
+            LastResultKind = ScheduleResultKind.Stopped, LastResult = LocalizationService.Current.GetString("StatusStopped")
+        });
+        var window = new ScheduleWindow(sample.Macros, sample.Recordings.Recordings, service);
+        try
+        {
+            var root = PixelWindowRoot(window);
+            PixelLayout(root, (int)window.Width, (int)window.Height, 96);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+            root.UpdateLayout();
+            SaveDocumentationWindow(window, root, Path.Combine(output, "schedules.png"));
+        }
+        finally { window.Close(); }
+
+        var editor = new ScheduleEditorWindow(sample.Macros, sample.Recordings.Recordings, weekly, service);
+        try
+        {
+            var root = PixelWindowRoot(editor);
+            PixelSetDpi(root, 96);
+            root.Measure(new Size(editor.Width, double.PositiveInfinity));
+            PixelLayout(root, (int)editor.Width, (int)Math.Ceiling(root.DesiredSize.Height), 96);
+            SaveDocumentationWindow(editor, root, Path.Combine(output, "schedule-editor.png"));
+
+            var picker = (ScheduleTimePicker)editor.FindName("TimePicker");
+            picker.Frequency = ScheduleFrequency.Once;
+            picker.Value = new DateTime(2026, 12, 15, 14, 25, 0, 0);
+            var panel = (FrameworkElement)picker.FindName("PickerPanel");
+            PixelLayout(panel, 400, 284, 96);
+            SaveDocumentationWindow(editor, panel, Path.Combine(output, "schedule-picker.png"));
+        }
+        finally { editor.Close(); }
     }
 
     private static void RenderDocumentationSettings(AppLanguage language, string destination)
@@ -213,6 +349,7 @@ internal static partial class Program
         public bool IsNotExecuting => !IsMacroSessionActive;
         public bool IsNavigationEnabled => true;
         public bool CanConfigureSettings => true;
+        public string NextScheduleText => LocalizationService.Current.Format("ScheduleNextTime", "11-14 08:30:00");
         public string ActiveHotkeyDescription => "F8";
         public string ExecutionStatus => LocalizationService.Current.GetString("StatusReady");
         public string StatusMessage => LocalizationService.Current.Format("StatusLoadedMacros", Macros.Count);
@@ -221,6 +358,8 @@ internal static partial class Program
         public ICommand DuplicateMacroCommand { get; } = Enabled;
         public ICommand DeleteMacroCommand { get; } = Enabled;
         public ICommand CreateMacroCommand => IsNotExecuting ? Enabled : Disabled;
+        public ICommand ImportMacroCommand => IsNotExecuting ? Enabled : Disabled;
+        public ICommand ExportMacroCommand => IsNotExecuting && SelectedMacro != null ? Enabled : Disabled;
         public ICommand MacroPrimaryActionCommand => IsMacroStopping ? Disabled : Enabled;
     }
 
@@ -229,6 +368,7 @@ internal static partial class Program
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "MingAutoClicker-Documentation-" + Guid.NewGuid().ToString("N"));
         private readonly string _template;
         private readonly string _recordingsPath;
+        public string SchedulePath => Path.Combine(_directory, "tasks.json");
         public ObservableCollection<MacroProfile> Macros { get; }
         public RecordingPageViewModel Recordings { get; }
         public RecordingTestPlayback Playback { get; } = new();
@@ -271,10 +411,11 @@ internal static partial class Program
                 }
             };
             Recordings = new RecordingPageViewModel(new RecordingStorageService(_recordingsPath),
-                new RecordingTestCapture(), Playback, new RecordingTestClock());
+                new RecordingTestCapture(), Playback, new RecordingTestClock()) { ActiveHotkey = "F8" };
             Recordings.Recordings.Add(new RecordingItemViewModel(new Recording
             {
                 Name = english ? "Form filling" : "表单填写", CreatedAt = date,
+                Window = new WindowBinding { Title = english ? "Orders" : "订单系统", ProcessName = "Orders", ClassName = "OrdersView" },
                 DesktopBounds = new DesktopBounds { Width = 1920, Height = 1080 },
                 Actions = DocumentationRecordedActions(false)
             }, Recordings));
@@ -295,7 +436,8 @@ internal static partial class Program
             Recordings.Dispose();
             File.Delete(_template);
             File.Delete(_recordingsPath);
-            Directory.Delete(_directory); // Only these two known files are created; never delete recursively.
+            File.Delete(SchedulePath);
+            Directory.Delete(_directory);
         }
     }
 

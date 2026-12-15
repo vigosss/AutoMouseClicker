@@ -113,14 +113,7 @@ public sealed class ColorSearchService(IImageFrameSource frames)
                     var fresh = FindColor(action, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if ((fresh.Found || fresh.IsOrdinaryMiss) && Expired()) return TimedOut(timer, "MatchVerificationIncomplete");
-                    if (fresh.IsOrdinaryMiss || (fresh.Found &&
-                        (fresh.X != last.X || fresh.Y != last.Y || fresh.CaptureBounds != last.CaptureBounds)))
-                    {
-                        fresh.Found = false;
-                        fresh.FailureReason = MatchFailureReason.TargetChanged;
-                        fresh.ErrorMessage = Text("MatchTargetChanged");
-                    }
-                    last = fresh;
+                    last = CheckSamePosition(last, fresh);
                     break;
                 }
                 if (action.TimeoutMs <= 0) break;
@@ -143,6 +136,18 @@ public sealed class ColorSearchService(IImageFrameSource frames)
         catch (OperationCanceledException) { last = new MatchResult { FailureReason = MatchFailureReason.Cancelled }; }
         last.ElapsedMilliseconds = timer.ElapsedMilliseconds;
         return last;
+    }
+
+    internal static MatchResult CheckSamePosition(MatchResult previous, MatchResult fresh)
+    {
+        if (fresh.IsOrdinaryMiss || (fresh.Found &&
+            (fresh.X != previous.X || fresh.Y != previous.Y || fresh.CaptureBounds != previous.CaptureBounds)))
+        {
+            fresh.Found = false;
+            fresh.FailureReason = MatchFailureReason.TargetChanged;
+            fresh.ErrorMessage = Text("MatchTargetChanged");
+        }
+        return fresh;
     }
 
     private static MatchResult TimedOut(Stopwatch timer, string messageKey, bool afterMiss = false) => new()

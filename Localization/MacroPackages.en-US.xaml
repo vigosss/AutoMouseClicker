@@ -1,0 +1,15 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="MacroImport">Import</sys:String>
+    <sys:String x:Key="MacroExport">Export</sys:String>
+    <sys:String x:Key="MacroPackageExportHint">Exports the selected macro, linked macros and image templates. Check images before sharing.</sys:String>
+    <sys:String x:Key="MacroPackageFilter">Macro package (*.zip)|*.zip</sys:String>
+    <sys:String x:Key="MacroPackageImported">Imported {0} macro(s) and selected “{1}”.</sys:String>
+    <sys:String x:Key="MacroPackageExported">Exported “{0}”.</sys:String>
+    <sys:String x:Key="MacroPackageImportError">Could not import macro package</sys:String>
+    <sys:String x:Key="MacroPackageExportError">Could not export macro package</sys:String>
+    <sys:String x:Key="MacroPackageInvalid">Invalid macro package. Choose an intact ZIP file exported by this app.</sys:String>
+    <sys:String x:Key="MacroPackageInvalidImage">Missing or invalid image template ({0}).</sys:String>
+    <sys:String x:Key="MacroPackageTooLarge">This package or one of its images is too large. Split the macro or reduce the image size.</sys:String>
+</ResourceDictionary>

@@ -1,10 +1,6 @@
-using System;
 using System.Diagnostics;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
-using Ming_AutoClicker.Models;
 using Ming_AutoClicker.Services;
 using Ming_AutoClicker.ViewModels;
 using Ming_AutoClicker.Views.Shared;
@@ -18,9 +14,7 @@ namespace Ming_AutoClicker
         public static MacroStorageService? StorageService { get; private set; }
         public static ScreenCaptureService? ScreenCaptureService { get; private set; }
         public static ImageMatchService? ImageMatchService { get; private set; }
-        public static RecordingStorageService? RecordingStorageService { get; private set; }
         internal static MacroRunLog? RunLog { get; private set; }
-        public static Services.LocalizationService Localization => Services.LocalizationService.Current;
 
         private HotkeyService? _hotkeyService;
         private MacroExecutor? _macroExecutor;
@@ -67,8 +61,8 @@ namespace Ming_AutoClicker
                 RunLog = new MacroRunLog(_macroExecutor, MacroRunLog.DefaultDirectory);
                 _hotkeyService = new HotkeyService();
                 var autoClickService = new AutoClickService();
-                RecordingStorageService = new RecordingStorageService();
-                var globalHookService = new GlobalHookService();
+                var recordingStorageService = new RecordingStorageService();
+                var globalHookService = new GlobalHookService { IsControlKey = _hotkeyService.IsControlKey };
                 var playbackService = new PlaybackService();
 
                 // 创建主 ViewModel
@@ -81,7 +75,7 @@ namespace Ming_AutoClicker
                     appSettingsService,
                     appSettings,
                     autoClickService,
-                    RecordingStorageService,
+                    recordingStorageService,
                     globalHookService,
                     playbackService);
 

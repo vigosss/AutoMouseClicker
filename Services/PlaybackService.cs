@@ -10,6 +10,8 @@ public sealed class PlaybackOptions
     public double SpeedFactor { get; set; } = 1;
     public int LoopCount { get; set; } = 1;
     public int LoopInterval { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RejectDisplayChanges { get; set; }
 }
 
 public sealed record PlaybackProgress(int CompletedActions, int TotalActions, int CurrentLoop);
@@ -31,6 +33,7 @@ public sealed class PlaybackService : IPlaybackService
     private readonly object _gate = new();
     private readonly IMacroInputSender _sender;
     private readonly Func<DesktopBounds> _getDesktopBounds;
+    private readonly IWindowInputPlatform? _windows;
     private readonly Stopwatch _activeClock = new();
     private readonly Dictionary<(uint VirtualKey, bool Extended), PressedKey> _pressedKeys = new();
     private readonly HashSet<RecordedMouseButton> _pressedButtons = new();
@@ -40,14 +43,43 @@ public sealed class PlaybackService : IPlaybackService
 
     private readonly record struct PressedKey(uint VirtualKey, uint ScanCode, bool Extended);
 
-    public PlaybackService(IMacroInputSender? sender = null, Func<DesktopBounds>? getDesktopBounds = null)
+    public PlaybackService(IMacroInputSender? sender = null, Func<DesktopBounds>? getDesktopBounds = null,
+        IWindowInputPlatform? windows = null)
     {
         _sender = sender ?? new Win32MacroInputSender();
-        _getDesktopBounds = getDesktopBounds ?? (() =>
+        _getDesktopBounds = getDesktopBounds ?? DesktopSnapshot;
+        _windows = windows;
+    }
+
+    public static DesktopBounds DesktopSnapshot()
+    {
+        var bounds = Win32Api.GetVirtualScreenBounds();
+        var layout = ImageSearchScopeService.GetMonitorBounds().OrderBy(m => m.Left).ThenBy(m => m.Top)
+            .Select(m => FormattableString.Invariant($"{m.Left},{m.Top},{m.Width},{m.Height},{ImageSearchScopeService.GetDpiAtPoint(m.Left, m.Top)}"));
+        return new DesktopBounds
         {
-            var bounds = Win32Api.GetVirtualScreenBounds();
-            return new DesktopBounds { X = bounds.x, Y = bounds.y, Width = bounds.width, Height = bounds.height };
-        });
+            X = bounds.x, Y = bounds.y, Width = bounds.width, Height = bounds.height,
+            MonitorLayout = string.Join("|", layout)
+        };
+    }
+
+    public static void ValidateRecording(Recording recording) => ValidateRecording(recording, requireEnabled: true);
+
+    internal static void ValidateRecording(Recording recording, bool requireEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(recording);
+        if (recording.Actions == null || requireEnabled && !recording.Actions.Any(a => a != null && a.IsEnabled))
+            throw new ArgumentException(LocalizationService.Current.GetString("RecordingEmptyPlayback"), nameof(recording));
+        if (recording.Window is { IsValid: false } || recording.DesktopBounds == null ||
+            recording.DesktopBounds.Width < 0 || recording.DesktopBounds.Height < 0 ||
+            recording.Actions.Any(a => a == null || !Enum.IsDefined(a.Type) || a.DelayBeforeMs is < 0 or > 3_600_000 ||
+                a.Type is RecordedActionType.MouseDown or RecordedActionType.MouseUp &&
+                    a.Button is not (RecordedMouseButton.Left or RecordedMouseButton.Right or RecordedMouseButton.Middle) ||
+                a.Type is RecordedActionType.KeyDown or RecordedActionType.KeyUp &&
+                    (a.VirtualKey is 0 or > 254 || a.ScanCode > ushort.MaxValue) ||
+                recording.Window != null && a.Type is not (RecordedActionType.KeyDown or RecordedActionType.KeyUp) &&
+                    (a.X < 0 || a.Y < 0)))
+            throw new ArgumentException(LocalizationService.Current.GetString("InputInvalidRecording"), nameof(recording));
     }
 
     public bool IsRunning { get { lock (_gate) return _isRunning; } }
@@ -58,26 +90,25 @@ public sealed class PlaybackService : IPlaybackService
     {
         ArgumentNullException.ThrowIfNull(recording);
         ArgumentNullException.ThrowIfNull(options);
-        if (recording.Actions == null || !recording.Actions.Any(a => a != null && a.IsEnabled))
-            throw new ArgumentException("The recording has no enabled actions.", nameof(recording));
-        if (recording.Actions.Any(a => a == null || a.DelayBeforeMs < 0))
-            throw new ArgumentException("The recording contains an invalid action.", nameof(recording));
+        ValidateRecording(recording);
         if (!double.IsFinite(options.SpeedFactor) || options.SpeedFactor is < .5 or > 5)
-            throw new ArgumentOutOfRangeException(nameof(options), "Playback speed must be between 0.5 and 5.");
+            throw new ArgumentOutOfRangeException(nameof(options), LocalizationService.Current.GetString("PlaybackInvalidSpeed"));
         if (options.LoopCount != -1 && options.LoopCount < 1 || options.LoopInterval < 0)
-            throw new ArgumentOutOfRangeException(nameof(options), "Invalid playback loop settings.");
+            throw new ArgumentOutOfRangeException(nameof(options), LocalizationService.Current.GetString(
+                options.LoopInterval < 0 ? "PlaybackInvalidInterval" : "PlaybackInvalidLoopCount"));
 
         // A run owns its data and callback; editing an item or starting a later run cannot change it.
         var snapshot = recording.DeepClone();
         var speed = options.SpeedFactor;
         var loopCount = options.LoopCount;
         var loopInterval = options.LoopInterval;
+        var rejectLayoutChange = options.RejectDisplayChanges;
         var total = snapshot.ActionCount;
         CancellationTokenSource session;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_isRunning) throw new InvalidOperationException("Playback is already running.");
+            if (_isRunning) throw new InvalidOperationException(LocalizationService.Current.GetString("RecordingStatusPlaying"));
             session = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _cts = session;
             _isRunning = true;
@@ -91,17 +122,26 @@ public sealed class PlaybackService : IPlaybackService
         Exception? failure = null;
         try
         {
+            using var resolution = new TimerResolution(true);
             // Return control before sending input, including recordings with no action delays.
             await Task.Delay(1, token).ConfigureAwait(false);
+            var desktop = _getDesktopBounds();
+            var window = snapshot.Window == null ? null : new WindowTarget(snapshot.Window, _windows);
+            if (window == null && rejectLayoutChange && snapshot.DesktopBounds.DiffersFrom(desktop))
+                throw new InvalidOperationException(LocalizationService.Current.GetString("ScheduleSkipDisplay"));
             var currentLoop = 0;
             while (loopCount == -1 || currentLoop < loopCount)
             {
                 currentLoop = currentLoop == int.MaxValue ? int.MaxValue : currentLoop + 1;
                 var completed = 0;
                 progress?.Invoke(new PlaybackProgress(0, total, currentLoop));
+                // Deadline-based playback avoids adding the cost of every send to the recording.
+                double deadline;
+                lock (_gate) deadline = _activeClock.Elapsed.TotalMilliseconds;
                 foreach (var action in snapshot.Actions)
                 {
-                    await DelayAsync(action.DelayBeforeMs / speed, token).ConfigureAwait(false);
+                    deadline += action.PreciseDelayMs / speed;
+                    await WaitUntilAsync(deadline, token).ConfigureAwait(false);
                     // Pause/stop and the send share a gate so that a request cannot slip between them.
                     while (true)
                     {
@@ -110,7 +150,7 @@ public sealed class PlaybackService : IPlaybackService
                         {
                             token.ThrowIfCancellationRequested();
                             if (_isPaused) continue;
-                            if (action.IsEnabled) Send(action, snapshot.DesktopBounds);
+                            if (action.IsEnabled) Send(action, snapshot.DesktopBounds, desktop, window);
                             break;
                         }
                     }
@@ -120,7 +160,8 @@ public sealed class PlaybackService : IPlaybackService
                 }
                 if (loopCount == -1 || currentLoop < loopCount)
                 {
-                    await DelayAsync(loopInterval, token).ConfigureAwait(false);
+                    lock (_gate) deadline = _activeClock.Elapsed.TotalMilliseconds + loopInterval;
+                    await WaitUntilAsync(deadline, token).ConfigureAwait(false);
                     // Infinite, zero-delay recordings must always yield and remain stoppable.
                     await Task.Delay(1, token).ConfigureAwait(false);
                 }
@@ -207,24 +248,27 @@ public sealed class PlaybackService : IPlaybackService
         }
     }
 
-    private async Task DelayAsync(double milliseconds, CancellationToken token)
+    private async Task WaitUntilAsync(double deadline, CancellationToken token)
     {
-        double deadline;
-        lock (_gate) deadline = _activeClock.Elapsed.TotalMilliseconds + milliseconds;
         while (true)
         {
             await WaitWhilePausedAsync(token).ConfigureAwait(false);
             double remaining;
             lock (_gate) remaining = deadline - _activeClock.Elapsed.TotalMilliseconds;
             if (remaining <= 0) return;
-            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(remaining, 25)), token).ConfigureAwait(false);
+            if (remaining < 1) Thread.SpinWait(32);
+            else await Task.Delay((int)Math.Min(remaining, 25), token).ConfigureAwait(false);
         }
     }
 
-    private void Send(RecordedAction action, DesktopBounds source)
+    private void Send(RecordedAction action, DesktopBounds source, DesktopBounds initialDesktop, WindowTarget? window)
     {
+        var current = _getDesktopBounds();
+        if (window == null && initialDesktop.DiffersFrom(current))
+            throw new InvalidOperationException(LocalizationService.Current.GetString("InputDisplayChanged"));
         if (action.Type is RecordedActionType.KeyDown or RecordedActionType.KeyUp)
         {
+            window?.CheckForeground();
             var key = new PressedKey(action.VirtualKey, action.ScanCode, action.IsExtendedKey);
             var identity = (key.VirtualKey, key.Extended);
             // Retain cleanup information even if a native sender throws after injecting a key down.
@@ -234,15 +278,25 @@ public sealed class PlaybackService : IPlaybackService
             return;
         }
 
-        var current = _getDesktopBounds();
         if (current.Width <= 0 || current.Height <= 0)
-            throw new InvalidOperationException("The virtual desktop is unavailable.");
-        var x = source.Width > 0
-            ? current.X + (int)Math.Round((action.X - source.X) * (current.Width - 1d) / Math.Max(1, source.Width - 1))
-            : action.X;
-        var y = source.Height > 0
-            ? current.Y + (int)Math.Round((action.Y - source.Y) * (current.Height - 1d) / Math.Max(1, source.Height - 1))
-            : action.Y;
+            throw new InvalidOperationException(LocalizationService.Current.GetString("InputDisplayChanged"));
+        var x = action.X;
+        var y = action.Y;
+        if (window != null)
+        {
+            var point = window.ForegroundPoint(x, y);
+            (x, y) = (point.X, point.Y);
+            if ((long)x - current.X < 0 || (long)x - current.X >= current.Width ||
+                (long)y - current.Y < 0 || (long)y - current.Y >= current.Height)
+                throw new InvalidOperationException(LocalizationService.Current.GetString("InputOutsideClient"));
+        }
+        else
+        {
+            if (source.Width > 0)
+                x = checked(current.X + (int)Math.Round((x - (double)source.X) * (current.Width - 1d) / Math.Max(1, source.Width - 1)));
+            if (source.Height > 0)
+                y = checked(current.Y + (int)Math.Round((y - (double)source.Y) * (current.Height - 1d) / Math.Max(1, source.Height - 1)));
+        }
         x = Math.Clamp(x, current.X, current.X + current.Width - 1);
         y = Math.Clamp(y, current.Y, current.Y + current.Height - 1);
         var nx = (int)Math.Round((x - current.X) * 65535d / Math.Max(1, current.Width - 1));
@@ -301,7 +355,7 @@ public sealed class PlaybackService : IPlaybackService
     private void SendInput(Win32Api.INPUT input)
     {
         if (_sender.SendInputs(new[] { input }) != 1)
-            throw new InvalidOperationException("SendInput failed.");
+            throw new InvalidOperationException(LocalizationService.Current.GetString("InputSendFailed"));
     }
 
     private static uint ButtonUpFlag(RecordedMouseButton button) => button switch
@@ -336,7 +390,8 @@ public sealed class PlaybackService : IPlaybackService
             catch (Exception ex) { failures.Add(ex); }
         }
         _pressedButtons.Clear();
-        if (failures.Count > 0) throw new AggregateException("Could not release all recorded input.", failures);
+        if (failures.Count > 0)
+            throw new AggregateException(LocalizationService.Current.GetString("InputReleaseFailed"), failures);
     }
 
     public void Dispose()

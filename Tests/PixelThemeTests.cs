@@ -13,6 +13,7 @@ using System.Windows.Threading;
 using MahApps.Metro.IconPacks;
 using Ming_AutoClicker.Models;
 using Ming_AutoClicker.Services;
+using Ming_AutoClicker.ViewModels;
 using Ming_AutoClicker.Views.AutoClick;
 using Ming_AutoClicker.Views.Macros;
 using Ming_AutoClicker.Views.Settings;
@@ -27,7 +28,9 @@ internal static partial class Program
     {
         tests.Add(("Pixel font resources resolve to the bundled Fusion font rather than a system fallback", PixelFontResolution));
         tests.Add(("Pixel main window fits both languages, window sizes and display scales off screen", PixelMainRendering));
+        tests.Add(("Click options keep timing fields and background test controls readable at all display scales", PixelClickOptionsRendering));
         tests.Add(("Macro list shows the configured number of runs in each language", PixelMacroRunCounts));
+        tests.Add(("Selecting the third macro keeps the scroll position until the user scrolls", PixelMacroListSelectionScroll));
         tests.Add(("Macro list keeps the page background while execution locks its cards", PixelMacroListExecutionBackground));
         tests.Add(("Pixel icons retain their original 24-unit coordinates when rasterized", PixelIconRendering));
         tests.Add(("Pixel settings window renders readable controls without overlapping actions", PixelSettingsRendering));
@@ -78,15 +81,22 @@ internal static partial class Program
                 try
                 {
                     var autoClick = (AutoClickView)window.FindName("AutoClickView");
-                    var autoClickData = new PixelAutoClickData
+                    var sender = new FakeInputSender();
+                    using var autoClickData = new AutoClickViewModel(new AutoClickService(sender, new InputClock()))
                     {
-                        HotkeyHintText = LocalizationService.Current.Format("AutoClickStartHint", "Ctrl + Alt + Shift + Num 9",
-                            LocalizationService.Current.GetString("MouseButtonLeft"))
+                        ActiveHotkey = "Ctrl + Alt + Shift + Num 9"
                     };
                     autoClick.DataContext = autoClickData;
                     var root = PixelWindowRoot(window);
                     PixelLayout(root, (int)size.Width, (int)size.Height, dpi);
                     var tabs = (TabControl)window.FindName("MainTabControl");
+                    var schedules = (Button)window.FindName("SchedulesButton");
+                    var next = (TextBlock)window.FindName("NextScheduleLabel");
+                    var heading = Descendants<TextBlock>(root).Single(text => text.Text == "SYSTEM // AUTOMATION DECK");
+                    Equal(LocalizationService.Current.GetString("ScheduleManagerTitle"), schedules.Content);
+                    PixelCheckRow(new FrameworkElement[] { heading, next, schedules }, root, scenario + " schedule entry");
+                    PixelCheckText(next, scenario);
+                    PixelCheckInside(schedules, root, scenario + " schedule entry");
                     var tabItems = tabs.Items.Cast<TabItem>().ToArray();
                     Equal(3, tabItems.Length);
                     PixelCheckRow(tabItems, root, scenario + " navigation");
@@ -105,37 +115,32 @@ internal static partial class Program
                     Check(tabItems.Max(tab => PixelBounds(tab, root).Bottom) <= PixelBounds(autoClick, root).Top + .5,
                         scenario + ": the navigation overlaps the selected page.");
 
-                    var settings = (Border)autoClick.FindName("AutoClickSettings");
                     var autoFooter = (Border)autoClick.FindName("AutoClickFooter");
-                    var instruction = Descendants<TextBlock>(autoFooter).Single();
-                    var keyboard = Descendants<PackIconPixelartIcons>(autoFooter).Single(icon => icon.Kind == PackIconPixelartIconsKind.Keyboard);
-                    PixelCheckInside(settings, autoClick, scenario + " auto-click settings");
-                    PixelCheckInside(autoFooter, autoClick, scenario + " auto-click footer");
-                    PixelCheckPanelContent(settings, scenario + " auto-click settings");
-                    PixelCheckPanelContent(autoFooter, scenario + " auto-click footer");
-                    Equal(autoClickData.HotkeyHintText, instruction.Text);
-                    PixelCheckInside(instruction, autoFooter, scenario + " auto-click instruction");
-                    Check(PixelBounds(settings, root).Bottom < PixelBounds(autoFooter, root).Top,
-                        scenario + ": the settings panel must leave space above the footer.");
-                    var hintBounds = Rect.Union(PixelBounds(keyboard, autoFooter), PixelBounds(instruction, autoFooter));
-                    Check(Math.Abs((hintBounds.Left + hintBounds.Right - autoFooter.ActualWidth) / 2) <= 96d / dpi,
-                        scenario + ": the keyboard icon and hotkey instruction must be centered together.");
+                    PixelCheckClickPage(autoClick, autoClickData, scenario);
                     Check(Descendants<TextBlock>(footer).Any(text => text.Text == LocalizationService.Current.GetString("StatusReady")),
                         scenario + ": the main status bar must show the execution status.");
-                    PixelCheckRow(Descendants<RadioButton>(autoClick), root, scenario + " mouse choices");
-                    foreach (var text in Descendants<TextBlock>(autoClick)) PixelCheckText(text, scenario);
-                    var interval = Descendants<TextBox>(autoClick).Single();
-                    Equal("100", interval.Text);
-                    var first = interval.GetRectFromCharacterIndex(0);
-                    var last = interval.GetRectFromCharacterIndex(interval.Text.Length - 1, true);
-                    Check(!first.IsEmpty && !last.IsEmpty && interval.ExtentWidth <= interval.ViewportWidth + .5,
-                        scenario + ": the interval must be readable before keyboard focus.");
                     var footerGrid = (Grid)footer.Child;
                     PixelCheckRow(footerGrid.Children.OfType<FrameworkElement>(), root, scenario + " status items");
                     foreach (var child in footerGrid.Children.OfType<FrameworkElement>())
                         PixelCheckInside(child, footerGrid, scenario + " status item");
                     PixelSave(root, $"pixel-main-{locale}-{size.Width}-{dpi}dpi.png", dpi);
-                    PixelCheckPageFooters(window, tabs, root, PixelBounds(autoFooter, root), dpi, scenario);
+                    var footerBounds = PixelBounds(autoFooter, root);
+                    autoClickData.ActiveHotkey = null;
+                    root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                    root.UpdateLayout();
+                    PixelCheckClickFooter(autoClick, autoClickData, scenario + " without hotkey");
+                    Equal(footerBounds, PixelBounds(autoFooter, root));
+                    autoClickData.ActiveHotkey = "F8";
+                    autoClickData.ApplyOptions(DocumentationClickOptions(language == AppLanguage.English) with { X = 1520, Y = 420 });
+                    root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                    root.UpdateLayout();
+                    PixelCheckClickPage(autoClick, autoClickData, scenario + " bound window");
+                    var position = (TextBlock)autoClick.FindName("PositionSummary");
+                    Equal(LocalizationService.Current.GetString("InputFixed") + " (1520, 420)", position.Text);
+                    PixelCheckText(position, scenario, requireFullWidth: true);
+                    Equal(footerBounds, PixelBounds(autoFooter, root));
+                    Check(!autoClickData.IsRunning && sender.Batches.Count == 0 && sender.Positions.Count == 0);
+                    PixelCheckPageFooters(window, tabs, root, footerBounds, dpi, scenario);
                     PixelCheckNeverShown(window);
                 }
                 finally
@@ -151,6 +156,190 @@ internal static partial class Program
         return Task.CompletedTask;
     }
 
+    private static void PixelCheckClickPage(AutoClickView view, AutoClickViewModel model, string scenario)
+    {
+        var settings = (Border)view.FindName("AutoClickSettings");
+        var card = (Button)view.FindName("InputOptionsButton");
+        var footer = (Border)view.FindName("AutoClickFooter");
+        var choices = Descendants<RadioButton>(settings).ToArray();
+        Equal(3, choices.Length);
+        Equal(1, choices.Count(choice => choice.IsChecked == true));
+        PixelCheckRow(choices, view, scenario + " mouse choices");
+        PixelCheckInside(settings, view, scenario + " mouse settings");
+        PixelCheckPanelContent(settings, scenario + " mouse settings");
+        foreach (var choice in choices) PixelCheckInside(choice, settings, scenario + " mouse choice");
+        Check(!Descendants<TextBox>(view).Any() && view.FindName("TestClickButton") == null,
+            scenario + ": editable timing fields and test clicks belong in the options dialog.");
+        Check(PixelParticipates(card) && card.IsEnabled && card.IsHitTestVisible,
+            scenario + ": the options card must be an interactive button.");
+        Check(PixelBounds(settings, view).Bottom <= PixelBounds(card, view).Top + .5,
+            scenario + ": button selection overlaps the summary card.");
+        var scroll = Descendants<ScrollViewer>(view).Single();
+        PixelCheckInside(scroll, view, scenario + " click settings viewport");
+        Check(PixelBounds(scroll, view).Bottom <= PixelBounds(footer, view).Top + .5,
+            scenario + ": the settings viewport overlaps the pinned footer.");
+        if (model.Options.Window == null)
+        {
+            Check(scroll.ScrollableHeight < 1, scenario + ": default click settings must fit without scrolling.");
+            PixelCheckInside(card, scroll, scenario + " summary card");
+        }
+
+        var fields = new[]
+        {
+            (nameof(model.PositionSummary), model.PositionSummary),
+            (nameof(model.IntervalSummary), model.IntervalSummary),
+            (nameof(model.CountSummary), model.CountSummary),
+            (nameof(model.HoldSummary), model.HoldSummary),
+            (nameof(model.ModeSummary), model.ModeSummary),
+            (nameof(model.RateSummary), model.RateSummary),
+            (nameof(model.TargetSummary), model.TargetSummary),
+            (nameof(model.OffsetSummary), model.OffsetSummary)
+        };
+        var labels = Descendants<TextBlock>(card).ToArray();
+        foreach (var (name, expected) in fields)
+        {
+            var value = labels.Single(text => text.Name == name);
+            var visible = name switch
+            {
+                nameof(model.TargetSummary) => model.Options.Window != null,
+                nameof(model.OffsetSummary) => model.Options.OffsetX != 0 || model.Options.OffsetY != 0,
+                _ => true
+            };
+            Equal(visible, PixelParticipates(value));
+            if (!visible) continue;
+            Check(!string.IsNullOrWhiteSpace(expected), scenario + ": missing " + name);
+            Equal(expected, value.Text);
+            PixelCheckInside(value, card, scenario + " " + name);
+        }
+        foreach (var text in Descendants<TextBlock>(view)) PixelCheckText(text, scenario);
+        PixelCheckDisjoint(labels.Where(t => t.Text.Length > 0), card, scenario + " summary");
+        PixelCheckClickFooter(view, model, scenario);
+    }
+
+    private static void PixelCheckClickFooter(AutoClickView view, AutoClickViewModel model, string scenario)
+    {
+        var footer = (Border)view.FindName("AutoClickFooter");
+        var instruction = (TextBlock)view.FindName("AutoClickHotkeyHint");
+        var keyboard = Descendants<PackIconPixelartIcons>(footer).Single(icon => icon.Kind == PackIconPixelartIconsKind.Keyboard);
+        var toggle = (Button)view.FindName("ToggleClickButton");
+        var hasKey = !string.IsNullOrWhiteSpace(model.ActiveHotkey);
+        Equal(hasKey, model.HasActiveHotkey);
+        PixelCheckInside(footer, view, scenario + " auto-click footer");
+        PixelCheckPanelContent(footer, scenario + " auto-click footer");
+        Equal(hasKey, PixelParticipates(instruction));
+        Equal(hasKey, PixelParticipates(keyboard));
+        Equal(!hasKey, PixelParticipates(toggle));
+        if (!hasKey)
+        {
+            Equal(model.ToggleCommand, toggle.Command);
+            Equal(LocalizationService.Current.GetString("InputStart"), toggle.Content);
+            Check(toggle.IsEnabled, scenario + ": the fallback start button must be enabled.");
+            PixelCheckInside(toggle, footer, scenario + " fallback start button");
+            foreach (var text in Descendants<TextBlock>(toggle)) PixelCheckText(text, scenario);
+            return;
+        }
+        Equal(model.HotkeyHintText, instruction.Text);
+        Check(instruction.Text.Contains(model.ActiveHotkey!, StringComparison.Ordinal), scenario + ": active hotkey missing.");
+        PixelCheckInside(instruction, footer, scenario + " auto-click instruction");
+        PixelCheckInside(keyboard, footer, scenario + " keyboard");
+        PixelCheckRow([keyboard, instruction], footer, scenario + " hotkey hint");
+        var hintBounds = Rect.Union(PixelBounds(keyboard, footer), PixelBounds(instruction, footer));
+        Check(Math.Abs((hintBounds.Left + hintBounds.Right - footer.ActualWidth) / 2) <= 1 / VisualTreeHelper.GetDpi(footer).DpiScaleX,
+            scenario + ": the keyboard icon and hotkey instruction must be centered together.");
+    }
+
+    private static void PixelCheckDisjoint(IEnumerable<FrameworkElement> elements, Visual root, string scenario)
+    {
+        var bounds = elements.Where(PixelParticipates).Select(item => PixelBounds(item, root)).ToArray();
+        for (var i = 0; i < bounds.Length; i++)
+        for (var j = i + 1; j < bounds.Length; j++)
+        {
+            var overlap = Rect.Intersect(bounds[i], bounds[j]);
+            Check(overlap.Width <= .5 || overlap.Height <= .5,
+                $"{scenario}: controls overlap: {bounds[i]} / {bounds[j]}.");
+        }
+    }
+
+    private static Task PixelClickOptionsRendering()
+    {
+        var originalLanguage = LocalizationService.Current.SelectedLanguage;
+        try
+        {
+            foreach (var language in new[] { AppLanguage.English, AppLanguage.SimplifiedChinese })
+            foreach (var dpi in new[] { 96, 120, 144, 192 })
+            {
+                LocalizationService.Current.ApplyLanguage(language);
+                var scenario = $"click options {language} {dpi} DPI";
+                var sender = new FakeInputSender();
+                using var clicks = new AutoClickViewModel(new AutoClickService(sender, new InputClock()));
+                clicks.ApplyOptions(DocumentationClickOptions(language == AppLanguage.English));
+                var window = new AutoClickOptionsWindow(clicks.Options, clicks);
+                try
+                {
+                    var root = PixelWindowRoot(window);
+                    PixelLayout(root, (int)window.Width, (int)window.Height, dpi);
+                    PixelCheckClickOptions(window, root, scenario);
+                    PixelLayout(root, (int)window.MinWidth, (int)window.MinHeight, dpi);
+                    PixelCheckClickOptions(window, root, scenario + " minimum size");
+
+                    var test = (Button)window.FindName("TestClickButton");
+                    ((CheckBox)window.FindName("BackgroundMode")).IsChecked = false;
+                    ((CheckBox)window.FindName("RandomInterval")).IsChecked = false;
+                    root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                    root.UpdateLayout();
+                    Check(!PixelParticipates(test), scenario + ": foreground input must hide the test button.");
+                    var interval = (TextBox)window.FindName("IntervalInput");
+                    var rate = (TextBlock)window.FindName("RateLabel");
+                    Check(interval.IsEnabled, scenario + ": fixed timing must enable the interval field.");
+                    Equal(LocalizationService.Current.Format("InputRate", 10d), rate.Text);
+                    ((CheckBox)window.FindName("BackgroundMode")).IsChecked = true;
+                    root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                    Check(PixelParticipates(test), scenario + ": binding and background mode must restore the test button.");
+                    ((Button)window.FindName("UnbindButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                    Check(!PixelParticipates(test), scenario + ": unbinding must hide the test button.");
+                    Check(!clicks.IsRunning && sender.Batches.Count == 0 && sender.Positions.Count == 0);
+                    PixelCheckNeverShown(window);
+                }
+                finally { window.Close(); }
+            }
+        }
+        finally { LocalizationService.Current.ApplyLanguage(originalLanguage); }
+        return Task.CompletedTask;
+    }
+
+    private static void PixelCheckClickOptions(AutoClickOptionsWindow window, FrameworkElement root, string scenario)
+    {
+        var content = (FrameworkElement)window.Content;
+        var viewport = Descendants<ScrollViewer>(content).First();
+        var form = (FrameworkElement)viewport.Content;
+        var interval = (TextBox)window.FindName("IntervalInput");
+        var rate = (TextBlock)window.FindName("RateLabel");
+        var test = (Button)window.FindName("TestClickButton");
+        Check(PixelParticipates(test) && test.IsEnabled, scenario + ": a background click must offer a test.");
+        Equal("100", interval.Text);
+        Check(PixelParticipates(interval) && !interval.IsEnabled, scenario + ": random timing must disable the fixed interval.");
+        Check(PixelParticipates(rate), scenario + ": missing theoretical rate.");
+        Equal(LocalizationService.Current.Format("InputRateRange", 1000d / window.Options.MaximumMs,
+            1000d / window.Options.MinimumMs), rate.Text);
+        PixelCheckInside(viewport, root, scenario + " viewport");
+        Check(viewport.ScrollableWidth < 1, scenario + ": the form must fit the available width.");
+        var failures = new List<string>();
+        foreach (var box in Descendants<TextBox>(form).Where(PixelParticipates))
+            CheckInputValueFits(box, scenario + " " + box.Name, failures);
+        Check(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        foreach (var text in Descendants<TextBlock>(content)) PixelCheckText(text, scenario);
+        var controls = Descendants<FrameworkElement>(form)
+            .Where(c => c is Button or TextBox or CheckBox or RadioButton or TextBlock { Parent: Panel, TemplatedParent: null })
+            .Where(PixelParticipates).ToArray();
+        foreach (var control in controls) PixelCheckInside(control, form, scenario + " " + control.Name);
+        PixelCheckDisjoint(controls, form, scenario + " click controls");
+        var actions = Descendants<Button>(content)
+            .Where(b => !viewport.IsAncestorOf(b) && PixelParticipates(b)).ToArray();
+        foreach (var action in actions) PixelCheckInside(action, root, scenario + " dialog button");
+        PixelCheckDisjoint(actions.Cast<FrameworkElement>().Append(viewport), root, scenario + " dialog footer");
+    }
+
     private static void PixelCheckPageFooters(MainWindow window, TabControl tabs, FrameworkElement root, Rect autoFooterBounds, int dpi, string scenario)
     {
         tabs.SelectedIndex = 1;
@@ -164,15 +353,28 @@ internal static partial class Program
         var list = (ListBox)macros.FindName("MacroListBox");
         Check(PixelBounds(list, root).Bottom < PixelBounds(panel, root).Top,
             scenario + ": the macro list must leave space above the controls.");
-        var buttons = Descendants<Button>(panel).ToArray();
-        Equal(2, buttons.Length);
+        var toolbar = (StackPanel)macros.FindName("MacroToolbar");
+        var buttons = toolbar.Children.OfType<Button>().ToArray();
+        Sequence(new[] { "MacroCreate", "MacroImport", "MacroExport" }.Select(LocalizationService.Current.GetString),
+            buttons.Select(button => (string)button.Content));
+        PixelCheckInside(toolbar, macros, scenario + " macro toolbar");
+        PixelCheckRow(buttons, root, scenario + " macro toolbar");
+        Check(PixelBounds(toolbar, root).Bottom < PixelBounds(list, root).Top,
+            scenario + ": macro tools must stay above the list.");
+        foreach (var button in buttons)
+        {
+            PixelCheckInside(button, toolbar, scenario + " macro toolbar button");
+            var text = (TextBlock)button.Template.FindName("ButtonContent", button);
+            PixelCheckText(text, scenario);
+            PixelCheckInside(text, button, scenario + " macro toolbar label");
+        }
         var primary = (Button)macros.FindName("MacroPrimaryActionButton");
-        var create = buttons.Single(button => Equals(button.Content, LocalizationService.Current.GetString("MacroCreate")));
+        Equal(primary, Descendants<Button>(panel).Single());
         var hint = Descendants<TextBlock>(panel).Single(text => text.Text == idle.MacroHotkeyHintText);
         var primaryBounds = PixelBounds(primary, root);
-        var createBounds = PixelBounds(create, root);
-        Check(Math.Abs(primaryBounds.Right - createBounds.Right) < .5 && primaryBounds.Top > createBounds.Bottom,
-            scenario + ": the start/stop button must stay below the create button on the right.");
+        var toolbarBounds = PixelBounds(toolbar, root);
+        Check(Math.Abs(primaryBounds.Right - PixelBounds((FrameworkElement)panel.Child, root).Right) < .5,
+            scenario + ": start/stop must stay on the right of the compact footer.");
         foreach (var (state, label) in new[] {
             (idle, "MacroStart"),
             (new DocumentationMainData(profiles, 1) { IsMacroSessionActive = true }, "MacroStop"),
@@ -183,11 +385,11 @@ internal static partial class Program
             root.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             root.UpdateLayout();
             Equal(primaryBounds, PixelBounds(primary, root));
-            Equal(createBounds, PixelBounds(create, root));
+            Equal(toolbarBounds, PixelBounds(toolbar, root));
             Equal(state.MacroHotkeyHintText, hint.Text);
             Equal(LocalizationService.Current.GetString(label), primary.Content);
             Equal(!state.IsMacroStopping, primary.IsEnabled);
-            Equal(state.IsNotExecuting, create.IsEnabled);
+            Check(buttons.All(button => button.IsEnabled == state.IsNotExecuting));
             Equal(state.IsMacroSessionActive ? PackIconPixelartIconsKind.None : PackIconPixelartIconsKind.Play,
                 Ming_AutoClicker.Helpers.PixelIcon.GetKind(primary));
             Equal(state.IsMacroSessionActive ? primary.FindResource("StopGlyph") : null,
@@ -199,7 +401,7 @@ internal static partial class Program
             PixelCheckInside(hint, (FrameworkElement)panel.Child, scenario + " macro hotkey hint");
         }
         var macroBounds = PixelBounds(panel, root);
-        Check(autoFooterBounds.Height < macroBounds.Height
+        Check(macroBounds.Height <= autoFooterBounds.Height
             && Math.Abs(autoFooterBounds.Left - macroBounds.Left) < .5
             && Math.Abs(autoFooterBounds.Right - macroBounds.Right) < .5
             && Math.Abs(autoFooterBounds.Bottom - macroBounds.Bottom) < .5,
@@ -208,8 +410,12 @@ internal static partial class Program
         tabs.SelectedIndex = 2;
         PixelLayout(root, (int)window.Width, (int)window.Height, dpi);
         var recording = (UserControl)window.FindName("RecordingPage");
-        Equal(PixelBounds((Border)recording.FindName("RecordingFooter"), root), macroBounds);
-        Equal(PixelBounds((Button)recording.FindName("StartButton"), root), createBounds);
+        var recordingBounds = PixelBounds((Border)recording.FindName("RecordingFooter"), root);
+        Check(recordingBounds.Height > macroBounds.Height
+            && Math.Abs(recordingBounds.Left - macroBounds.Left) < .5
+            && Math.Abs(recordingBounds.Right - macroBounds.Right) < .5
+            && Math.Abs(recordingBounds.Bottom - macroBounds.Bottom) < .5,
+            scenario + ": recording and macro footers should share the same side and bottom edges.");
     }
 
     private static Task PixelMacroRunCounts()
@@ -245,6 +451,39 @@ internal static partial class Program
             }
         }
         finally { LocalizationService.Current.ApplyLanguage(originalLanguage); }
+        return Task.CompletedTask;
+    }
+
+    private static Task PixelMacroListSelectionScroll()
+    {
+        var macros = new ObservableCollection<MacroProfile> { new(), new(), new() };
+        var data = new DocumentationMainData(macros, 1);
+        var view = new MacroListView { DataContext = data };
+        var list = (ListBox)view.FindName("MacroListBox");
+        list.Height = 250;
+        PixelLayout(view, 784, 400, 96);
+        var scroll = (ScrollViewer)list.Template.FindName("PART_ScrollViewer", list);
+        var third = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(2);
+        var bounds = PixelBounds(third, list);
+        Check(bounds.Top < list.ActualHeight && bounds.Bottom > list.ActualHeight,
+            "The third macro must straddle the bottom of the viewport.");
+        Equal(0d, scroll.VerticalOffset);
+
+        // Off-screen layout can leave the offset unchanged even if the request escapes the card.
+        var itemsPanel = (Panel)VisualTreeHelper.GetParent(third);
+        var requestedScroll = false;
+        itemsPanel.RequestBringIntoView += (_, _) => requestedScroll = true;
+        list.SelectedIndex = 2;
+        third.BringIntoView();
+        view.UpdateLayout();
+        Equal(macros[2], data.SelectedMacro);
+        Check(third.IsSelected);
+        Check(!requestedScroll, "Selecting a macro must not ask the list to scroll.");
+        Equal(0d, scroll.VerticalOffset);
+
+        scroll.LineDown();
+        view.UpdateLayout();
+        Check(scroll.VerticalOffset > 0, "The macro list must still allow manual scrolling.");
         return Task.CompletedTask;
     }
 
@@ -527,13 +766,13 @@ internal static partial class Program
                 $"{scenario}: adjacent controls overlap: {bounds[i - 1]} / {bounds[i]}.");
     }
 
-    private static void PixelCheckText(TextBlock text, string scenario)
+    private static void PixelCheckText(TextBlock text, string scenario, bool requireFullWidth = false)
     {
         if (!PixelParticipates(text) || string.IsNullOrEmpty(text.Text)) return;
         var measured = new FormattedText(text.Text, CultureInfo.CurrentUICulture, text.FlowDirection,
             new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize,
             text.Foreground, null, TextFormattingMode.Display, VisualTreeHelper.GetDpi(text).PixelsPerDip);
-        if (text.TextWrapping == TextWrapping.NoWrap && text.TextTrimming == TextTrimming.None)
+        if (text.TextWrapping == TextWrapping.NoWrap && (requireFullWidth || text.TextTrimming == TextTrimming.None))
             Check(measured.WidthIncludingTrailingWhitespace <= text.ActualWidth - text.Padding.Left - text.Padding.Right + 1,
                 $"{scenario}: '{text.Text}' needs {measured.WidthIncludingTrailingWhitespace:F2} DIP but has {text.ActualWidth:F2}.");
         Check(text.ActualHeight > 0, scenario + ": a visible text label must have height.");
@@ -566,6 +805,7 @@ internal static partial class Program
 
     private sealed class PixelMainData
     {
+        public string NextScheduleText => LocalizationService.Current.Format("ScheduleNextTime", "11-14 08:30:00.123");
         public int CurrentTabIndex { get; set; }
         public bool IsNavigationEnabled => true;
         public bool CanConfigureSettings => true;
@@ -576,13 +816,4 @@ internal static partial class Program
         public int AutoClickCount { get; set; }
     }
 
-    private sealed class PixelAutoClickData
-    {
-        public bool IsNotRunning => true;
-        public bool IsLeftButton { get; set; } = true;
-        public bool IsMiddleButton { get; set; }
-        public bool IsRightButton { get; set; }
-        public string IntervalText { get; set; } = "100";
-        public string HotkeyHintText { get; init; } = "";
-    }
 }

@@ -1,8 +1,4 @@
-using System;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -15,7 +11,7 @@ namespace Ming_AutoClicker.ViewModels
     /// <summary>
     /// 主窗口 ViewModel - 管理宏列表和执行控制
     /// </summary>
-    public class MainViewModel : ViewModelBase
+    public partial class MainViewModel : ViewModelBase
     {
         private readonly MacroStorageService _storageService;
         private readonly ScreenCaptureService _screenCaptureService;
@@ -35,12 +31,17 @@ namespace Ming_AutoClicker.ViewModels
         private bool _exitPending;
         private bool _allMacrosLoaded;
         private bool _isShowingMacroStartError;
+        private MacroDebugSession? _editorSession;
+        private IEnumerable<Recording> SavedRecordings => RecordingPageViewModel.Recordings.Select(item => item.Model);
+        private bool CanStartSession() => !AutoClickViewModel.IsEditingOptions && CanStartClickSession();
+        private bool CanStartClickSession() => !_exitPending && _schedulePreparation == null &&
+            _editorSession == null && !IsAnyAutomationActive;
         private MacroProfile? _runningMacro;
         private CancellationTokenSource? _macroStartCancellation;
         private bool _mainWindowMinimizedForMacro;
         private WindowState _windowStateBeforeMacro = WindowState.Normal;
         private IntPtr _mainWindowHandle;
-        private string _activeHotkeyDescription = "F8";
+        private string _activeHotkeyDescription;
         private readonly SemaphoreSlim _targetSwitchGate = new(1, 1);
 
         #region 属性
@@ -52,7 +53,7 @@ namespace Ming_AutoClicker.ViewModels
         public RecordingPageViewModel RecordingPageViewModel { get; }
 
         /// <summary>
-        /// 当前选中的 Tab 索引（0=鼠标连点, 1=鼠标宏）
+        /// 当前选中的 Tab 索引（0=鼠标连点, 1=鼠标宏, 2=录制回放）
         /// </summary>
         public int CurrentTabIndex
         {
@@ -124,11 +125,6 @@ namespace Ming_AutoClicker.ViewModels
         }
 
         /// <summary>
-        /// 宏执行器
-        /// </summary>
-        public MacroExecutor MacroExecutor => _macroExecutor;
-
-        /// <summary>
         /// 鼠标连点次数（供底部状态栏显示）
         /// </summary>
         public int AutoClickCount
@@ -146,16 +142,9 @@ namespace Ming_AutoClicker.ViewModels
             private set
             {
                 if (SetProperty(ref _activeHotkeyDescription, value))
-                {
-                    OnPropertyChanged(nameof(HotkeyStatusText));
                     OnPropertyChanged(nameof(MacroHotkeyHintText));
-                }
             }
         }
-
-        public string HotkeyStatusText => !_hotkeyService.IsRegistered
-            ? LocalizationService.Current.GetString("HotkeyStatusDisabled")
-            : LocalizationService.Current.Format("HotkeyStatus", ActiveHotkeyDescription);
 
         public string MacroHotkeyHintText => IsMacroStopping
             ? LocalizationService.Current.GetString("StatusSafeStopping")
@@ -174,23 +163,15 @@ namespace Ming_AutoClicker.ViewModels
         /// </summary>
         public event EventHandler<MacroProfile>? EditRequested;
 
-        public event EventHandler? SettingsRequested;
-
         #endregion
 
         #region 命令
 
         public ICommand CreateMacroCommand { get; }
-        public ICommand EditMacroCommand { get; }
         public ICommand DeleteMacroCommand { get; }
         public ICommand DuplicateMacroCommand { get; }
         public ICommand StartMacroCommand { get; }
-        public ICommand StopMacroCommand { get; }
         public ICommand MacroPrimaryActionCommand { get; }
-        public ICommand ToggleExecutionCommand { get; }
-        public ICommand SaveAllCommand { get; }
-        public ICommand RefreshCommand { get; }
-        public ICommand ConfigureSettingsCommand { get; }
 
         #endregion
 
@@ -204,7 +185,7 @@ namespace Ming_AutoClicker.ViewModels
             AppSettings appSettings,
             AutoClickService autoClickService,
             RecordingStorageService recordingStorageService,
-            GlobalHookService globalHookService,
+            IRecordingCaptureService globalHookService,
             PlaybackService playbackService)
         {
             _storageService = storageService ?? throw new ArgumentNullException(nameof(storageService));
@@ -214,6 +195,7 @@ namespace Ming_AutoClicker.ViewModels
             _hotkeyService = hotkeyService ?? throw new ArgumentNullException(nameof(hotkeyService));
             _appSettingsService = appSettingsService ?? throw new ArgumentNullException(nameof(appSettingsService));
             _appSettings = appSettings ?? throw new ArgumentNullException(nameof(appSettings));
+            _activeHotkeyDescription = HotkeyGestureHelper.Format(_hotkeyService.CurrentGesture);
             _statusMessage = LocalizationService.Current.GetString("StatusReady");
             _executionStatus = LocalizationService.Current.GetString("StatusNotRunning");
 
@@ -222,7 +204,9 @@ namespace Ming_AutoClicker.ViewModels
             // 初始化鼠标连点 ViewModel
             AutoClickViewModel = new AutoClickViewModel(autoClickService ?? throw new ArgumentNullException(nameof(autoClickService)));
             RecordingPageViewModel = new RecordingPageViewModel(recordingStorageService, globalHookService, playbackService);
-            globalHookService.IsControlKey = _hotkeyService.IsControlKey;
+            AutoClickViewModel.CanStartSession = CanStartClickSession;
+            RecordingPageViewModel.CanStartSession = CanStartSession;
+            RecordingPageViewModel.ConvertToMacroRequested += OnConvertToMacro;
 
             // 订阅鼠标连点状态变化
             AutoClickViewModel.PropertyChanged += OnAutoClickViewModelPropertyChanged;
@@ -233,19 +217,12 @@ namespace Ming_AutoClicker.ViewModels
             _currentTabIndex = 0;
 
             // 初始化命令
+            InitializeMacroPackageCommands();
             CreateMacroCommand = new RelayCommand(_ => CreateMacro(), _ => IsNotExecuting);
-            EditMacroCommand = new RelayCommand(_ => EditMacro(), _ => CanEditMacro());
             DeleteMacroCommand = new RelayCommand(_ => DeleteMacro(), _ => CanDeleteMacro());
             DuplicateMacroCommand = new RelayCommand(_ => DuplicateMacro(), _ => CanDuplicateMacro());
             StartMacroCommand = new RelayCommand(_ => _ = StartMacroAsync(), _ => CanStartMacro());
-            StopMacroCommand = new RelayCommand(_ => { if (CanStopMacro()) _ = StopMacroAsync(); }, _ => CanStopMacro());
             MacroPrimaryActionCommand = new RelayCommand(_ => ToggleMacro(), _ => !_exitPending && (CanStartMacro() || CanStopMacro()));
-            ToggleExecutionCommand = new RelayCommand(_ => ToggleExecution());
-            SaveAllCommand = new RelayCommand(_ => SaveAll());
-            RefreshCommand = new RelayCommand(_ => LoadMacros());
-            ConfigureSettingsCommand = new RelayCommand(
-                _ => SettingsRequested?.Invoke(this, EventArgs.Empty),
-                _ => CanConfigureSettings);
 
             // 订阅执行器事件
             _macroExecutor.ActionStarted += OnActionStarted;
@@ -259,12 +236,57 @@ namespace Ming_AutoClicker.ViewModels
 
             // 加载宏列表
             LoadMacros();
+            Schedules = CreateSchedules();
 
             // 初始化执行状态显示
             UpdateExecutionStatus();
         }
 
         #region 命令实现
+
+        private void OnConvertToMacro(MacroProfile macro)
+        {
+            if (!CanStartSession()) return;
+            AddMacroCopy(macro);
+            SelectedMacro = macro;
+            CurrentTabIndex = 1;
+            EditRequested?.Invoke(this, macro);
+        }
+
+        internal void AddMacroCopy(MacroProfile macro)
+        {
+            macro.SortOrder = Macros.Count;
+            _storageService.Save(macro);
+            Macros.Add(macro);
+        }
+
+        // Keep the editor attached until its worker has cleaned up outstanding input.
+        internal void AttachEditor(MacroEditorViewModel editor)
+        {
+            editor.Recordings = SavedRecordings.ToArray();
+            editor.StopGesture = _hotkeyService.IsRegistered ? ActiveHotkeyDescription : "";
+            editor.ScriptCopyRequested += AddMacroCopy;
+            _editorSession = editor.Session;
+            _editorSession.CreateExecutor = () => new MacroExecutor(_imageMatchService, _screenCaptureService);
+            _editorSession.Prepare = snapshot =>
+            {
+                if (_exitPending || IsAnyAutomationActive || _schedulePreparation != null)
+                    throw new InvalidOperationException(LocalizationService.Current.GetString("ScheduleSkipBusy"));
+                var library = Macros.Where(m => m.Id != snapshot.Id).Prepend(snapshot);
+                if (!MacroExecutionPlan.TryCreate(snapshot, library, _hotkeyService.GetRegisteredHotkeys(),
+                    GetHotkeyTargetDescription, out var plan, out var error, SavedRecordings))
+                    throw new InvalidOperationException(error);
+                return plan;
+            };
+        }
+
+        internal void DetachEditor(MacroEditorViewModel editor)
+        {
+            editor.ScriptCopyRequested -= AddMacroCopy;
+            editor.Session.Prepare = null;
+            editor.Session.CreateExecutor = null;
+            _editorSession = null;
+        }
 
         private void CreateMacro()
         {
@@ -280,15 +302,7 @@ namespace Ming_AutoClicker.ViewModels
             SaveAll();
 
             StatusMessage = LocalizationService.Current.Format("StatusCreatedMacro", newMacro.Name);
-        }
-
-        private bool CanEditMacro() => SelectedMacro != null && IsNotExecuting;
-
-        private void EditMacro()
-        {
-            if (SelectedMacro == null) return;
-            StatusMessage = LocalizationService.Current.Format("StatusEditingMacro", SelectedMacro.Name);
-            EditRequested?.Invoke(this, SelectedMacro);
+            EditRequested?.Invoke(this, newMacro);
         }
 
         private bool CanDeleteMacro() => SelectedMacro != null && IsNotExecuting;
@@ -336,8 +350,8 @@ namespace Ming_AutoClicker.ViewModels
             StatusMessage = LocalizationService.Current.Format("StatusDuplicatedMacro", duplicated.Name);
         }
 
-        private bool CanStartMacro() => !_exitPending && SelectedMacro != null && IsNotExecuting &&
-            !_isShowingMacroStartError && SelectedMacro.Actions.Count > 0;
+        private bool CanStartMacro() => CanStartSession() && SelectedMacro != null &&
+            !_isShowingMacroStartError && (SelectedMacro.Actions.Count > 0 || !string.IsNullOrWhiteSpace(SelectedMacro.Script));
 
         private async Task StartMacroAsync()
         {
@@ -345,7 +359,7 @@ namespace Ming_AutoClicker.ViewModels
 
             var sourceMacro = SelectedMacro;
             if (!MacroExecutionPlan.TryCreate(sourceMacro, Macros, _hotkeyService.GetRegisteredHotkeys(),
-                    GetHotkeyTargetDescription, out var plan, out var error))
+                    GetHotkeyTargetDescription, out var plan, out var error, SavedRecordings))
             {
                 ReportMacroStartError(error);
                 return;
@@ -367,19 +381,7 @@ namespace Ming_AutoClicker.ViewModels
                 await Task.Delay(200, token);
                 token.ThrowIfCancellationRequested();
 
-                ExecutionStatus = LocalizationService.Current.GetString("StatusStarting");
-                StatusMessage = LocalizationService.Current.Format("StatusStartingMacro", sourceMacro.Name);
-
-                started = _macroExecutor.Start(plan);
-                if (started)
-                {
-                    if (_macroPhase == MacroPhase.Preparing) SetMacroPhase(MacroPhase.Running);
-                }
-                else
-                {
-                    ExecutionStatus = LocalizationService.Current.GetString("StatusStartFailed");
-                    StatusMessage = LocalizationService.Current.GetString("StatusStartFailed");
-                }
+                started = LaunchMacro(sourceMacro, plan);
             }
             catch (OperationCanceledException)
             {
@@ -400,6 +402,19 @@ namespace Ming_AutoClicker.ViewModels
                 }
                 if (!started) FinishMacroSession();
             }
+        }
+
+        private bool LaunchMacro(MacroProfile sourceMacro, MacroExecutionPlan plan)
+        {
+            ExecutionStatus = LocalizationService.Current.GetString("StatusStarting");
+            StatusMessage = LocalizationService.Current.Format("StatusStartingMacro", sourceMacro.Name);
+            if (!_macroExecutor.Start(plan))
+            {
+                StatusMessage = ExecutionStatus = LocalizationService.Current.GetString("StatusStartFailed");
+                return false;
+            }
+            if (_macroPhase == MacroPhase.Preparing) SetMacroPhase(MacroPhase.Running);
+            return true;
         }
 
         private void ReportMacroStartError(string message)
@@ -445,6 +460,13 @@ namespace Ming_AutoClicker.ViewModels
         private void ToggleExecution(HotkeyModifierKeys modifiers)
         {
             if (_exitPending) return;
+            if (AutoClickViewModel.IsEditingOptions)
+            {
+                if (AutoClickViewModel.IsRunning) AutoClickViewModel.Toggle();
+                return;
+            }
+            if (_editorSession != null) { _editorSession.Stop(); return; }
+            if (_schedulePreparation != null) { _schedulePreparation.Cancel(); return; }
             if (AutoClickViewModel.IsRunning) { AutoClickViewModel.Toggle(); return; }
             if (IsMacroSessionActive) { ToggleMacro(); return; }
             if (!RecordingPageViewModel.IsIdle) { RecordingPageViewModel.Toggle(modifiers); return; }
@@ -506,16 +528,19 @@ namespace Ming_AutoClicker.ViewModels
 
         private void CleanupUnusedScreenshotsIfLoaded()
         {
-            if (_allMacrosLoaded)
-                _screenCaptureService.CleanupUnusedScreenshots(Macros);
+            if (_allMacrosLoaded && MacroEditorViewModel.TryGetDrafts(_storageService, out var drafts))
+                _screenCaptureService.CleanupUnusedScreenshots(Macros.Concat(drafts));
         }
 
         public async Task PrepareForExitAsync(TimeSpan timeout)
         {
             _exitPending = true;
+            Schedules.Stop();
             try
             {
                 await Task.WhenAll(StopMacroAsync().WaitAsync(timeout),
+                    AutoClickViewModel.StopAsync().WaitAsync(timeout),
+                    (_editorSession?.StopAsync() ?? Task.CompletedTask).WaitAsync(timeout),
                     RecordingPageViewModel.PrepareForExitAsync(timeout));
             }
             catch
@@ -529,6 +554,7 @@ namespace Ming_AutoClicker.ViewModels
         {
             _exitPending = false;
             RecordingPageViewModel.CancelExitPreparation();
+            if (_schedulesStarted) Schedules.Start();
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -577,7 +603,7 @@ namespace Ming_AutoClicker.ViewModels
                     SelectedMacro = newRoot;
                 }
                 var actionDesc = e.Action?.GetDescription() ?? LocalizationService.Current.GetString("ActionUnknown");
-                var status = e.Outcome == MacroStepOutcome.Completed
+                var status = e.Outcome == MacroStepOutcome.Completed && e.Action is not (FlowAction or FindImageAction { SavesResult: true })
                     ? LocalizationService.Current.GetString("StatusSuccess") : e.Message;
                 var step = LocalizationService.Current.Format("StatusActionResult", e.ActionIndex + 1, actionDesc, status);
                 StatusMessage = LocalizationService.Current.Format("MacroExecutionContext", e.MacroPath, step);
@@ -592,6 +618,7 @@ namespace Ming_AutoClicker.ViewModels
                     e.Success ? "StatusCompleted" : "StatusStopped");
                 StatusMessage = e.Message;
                 FinishMacroSession();
+                _scheduledMacroResult?.TrySetResult(e);
             });
         }
 
@@ -669,7 +696,8 @@ namespace Ming_AutoClicker.ViewModels
             OnUIThread(() =>
             {
                 if (string.IsNullOrEmpty(e.Target)) ToggleExecution(e.Modifiers);
-                else _ = SwitchToTargetAsync(e.Target, e.Modifiers);
+                else if (_editorSession == null && !AutoClickViewModel.IsEditingOptions)
+                    _ = SwitchToTargetAsync(e.Target, e.Modifiers);
             });
         }
 
@@ -679,6 +707,11 @@ namespace Ming_AutoClicker.ViewModels
             try
             {
                 if (_exitPending) return;
+                if (_schedulePreparation != null)
+                {
+                    _schedulePreparation.Cancel();
+                    return;
+                }
                 if (IsTargetRunning(target))
                 {
                     ToggleExecution();
@@ -719,7 +752,8 @@ namespace Ming_AutoClicker.ViewModels
             }
         }
 
-        private bool IsAnyAutomationActive => AutoClickViewModel.IsRunning || IsMacroSessionActive || !RecordingPageViewModel.IsIdle;
+        private bool IsAnyAutomationActive => AutoClickViewModel.IsRunning || IsMacroSessionActive ||
+            !RecordingPageViewModel.IsIdle || _editorSession?.IsRunning == true;
 
         private bool IsTargetRunning(string target)
         {
@@ -1020,6 +1054,7 @@ namespace Ming_AutoClicker.ViewModels
                 ? _hotkeyService.GetCurrentHotkeyDescription()
                 : null;
             AutoClickViewModel.ActiveHotkey = activeHotkey;
+            RecordingPageViewModel.ActiveHotkey = activeHotkey;
             ActiveHotkeyDescription = activeHotkey ?? LocalizationService.Current.GetString("HotkeyDisabled");
         }
 
@@ -1028,8 +1063,8 @@ namespace Ming_AutoClicker.ViewModels
             OnUIThread(() =>
             {
                 UpdateActiveHotkeyDescription();
-                OnPropertyChanged(nameof(HotkeyStatusText));
                 OnPropertyChanged(nameof(MacroHotkeyHintText));
+                OnPropertyChanged(nameof(NextScheduleText));
                 UpdateExecutionStatus();
                 StatusMessage = AutoClickViewModel.IsRunning
                     ? AutoClickViewModel.StatusText
@@ -1059,6 +1094,7 @@ namespace Ming_AutoClicker.ViewModels
         {
             if (disposing)
             {
+                DisposeSchedules();
                 _macroStartCancellation?.Cancel();
                 _macroStartCancellation?.Dispose();
                 _macroStartCancellation = null;
@@ -1067,13 +1103,13 @@ namespace Ming_AutoClicker.ViewModels
                 RecordingPageViewModel.Dispose();
                 RecordingPageViewModel.PropertyChanged -= OnRecordingViewModelPropertyChanged;
                 RecordingPageViewModel.RecordingDeleted -= OnRecordingDeleted;
+                RecordingPageViewModel.ConvertToMacroRequested -= OnConvertToMacro;
                 _macroExecutor.ActionStarted -= OnActionStarted;
                 _macroExecutor.ActionExecuted -= OnActionExecuted;
                 _macroExecutor.ExecutionCompleted -= OnExecutionCompleted;
                 _macroExecutor.StateChanged -= OnExecutionStateChanged;
                 _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
                 LocalizationService.Current.LanguageChanged -= OnLanguageChanged;
-                SettingsRequested = null;
                 SaveAll();
             }
             base.Dispose(disposing);
