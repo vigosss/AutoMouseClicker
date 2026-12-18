@@ -10,7 +10,7 @@
 
 Automate clicks, record mouse and keyboard input, build visual macros, and schedule tasks on Windows.
 
-**Source version v1.4.0** · [Download the latest release](https://github.com/vigosss/AutoMouseClicker/releases/latest) · [User guide](docs/guide.en.md) · [Release notes](#release-notes)
+**Source version v1.4.0** · [Website](https://vigosss.github.io/AutoMouseClicker/en/) · [Download the latest release](https://github.com/vigosss/AutoMouseClicker/releases/latest) · [User guide](docs/guide.en.md) · [Release notes](#release-notes)
 
 </div>
 

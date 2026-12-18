@@ -10,7 +10,7 @@
 
 Windows 桌面自动化工具，支持鼠标连点、键鼠录制回放、可视化宏和定时任务。
 
-**源码版本 v1.4.0** · [下载最新正式版](https://github.com/vigosss/AutoMouseClicker/releases/latest) · [使用指南](docs/guide.zh-CN.md) · [更新日志](#更新日志)
+**源码版本 v1.4.0** · [官方网站](https://vigosss.github.io/AutoMouseClicker/) · [下载最新正式版](https://github.com/vigosss/AutoMouseClicker/releases/latest) · [使用指南](docs/guide.zh-CN.md) · [更新日志](#更新日志)
 
 </div>
 

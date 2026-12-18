@@ -1,0 +1,132 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f8fbfd, #0b111c);
+  --panel: light-dark(#fff, #131e2c);
+  --panel-2: light-dark(#edf5f7, #101a29);
+  --text: light-dark(#122435, #f1f6ff);
+  --muted: light-dark(#465d70, #b3c4d7);
+  --accent: light-dark(#087463, #74eaca);
+  --line: light-dark(#d1dfe5, #2c3c51);
+  --mint: #71f1cd;
+  --ink: #0a2433;
+  --header-height: 74px;
+  --mono: 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  --shadow: 0 10px 34px #0713241c;
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing:border-box }
+body,h1,h2,h3,p { margin:0 }
+body {
+  background:var(--bg);
+  color:var(--text);
+  font:16px/1.65 'Segoe UI',-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+a { color:inherit; text-decoration:none }
+button,summary { cursor:pointer; list-style:none }
+summary::-webkit-details-marker { display:none }
+button { font:inherit; color:inherit; background:none; border:0; padding:0 }
+:focus-visible { outline:3px solid var(--accent); outline-offset:4px }
+::selection { background:#6be5c4; color:#102337 }
+.icon { width:20px; height:20px; flex:none }
+.wrap { width:min(1160px,88%); margin-inline:auto }
+.skip { position:fixed; top:-100px; left:10px; z-index:50; background:var(--panel); padding:12px }
+.skip:focus { top:10px }
+.topbar {
+  position:sticky;
+  top:0;
+  z-index:10;
+  border-bottom:1px solid var(--line);
+  background:color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter:blur(18px);
+}
+.bar,.brand,#navigation,.tools,.tools a,.theme summary,.theme button,.hamburger,footer .wrap,footer nav {
+  display:flex; align-items:center;
+}
+.bar { height:calc(var(--header-height) - 1px); gap:clamp(28px,5.2vw,84px) }
+.brand { gap:10px; font-size:21px; font-weight:800; line-height:1.15; letter-spacing:.02em; white-space:nowrap }
+.brand img,.buddy { image-rendering:pixelated }
+:lang(en).brand { letter-spacing:-.035em }
+#navigation,.tools { font-size:15px; font-weight:600; white-space:nowrap }
+#navigation { gap:clamp(18px,2.35vw,38px) }
+#navigation a { padding-block:12px }
+#navigation a:hover,#navigation a[aria-current],.tools a:hover,footer nav a:hover { color:var(--accent) }
+.tools { margin-left:auto; gap:20px }
+.tools a { gap:8px; min-height:40px }
+.tools .git { position:relative; padding-right:20px }
+.git::after { content:""; position:absolute; right:0; height:18px; width:1px; background:var(--line) }
+[data-language] { font-size:14px }
+.theme { position:relative }
+.theme summary,.hamburger { justify-content:center; width:38px; height:38px; border:1px solid var(--line); background:var(--panel); border-radius:9px }
+.theme summary:hover,.theme[open] summary,.hamburger:hover { border-color:var(--accent); color:var(--accent) }
+.theme summary svg:last-child, [data-theme=dark] summary svg:first-child,
+.hamburger,.hamburger[aria-expanded=false] svg:last-child,.hamburger[aria-expanded=true] svg:first-child,html:not(.js) .theme { display:none }
+[data-theme=dark] .theme summary svg:last-child { display:block }
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme=light]) .theme summary svg:first-child { display:none }
+  html:not([data-theme=light]) .theme summary svg:last-child { display:block }
+}
+.theme div {
+  position:absolute; top:calc(100% + 10px); right:0; width:156px; padding:6px; border-radius:12px;
+  background:var(--panel); box-shadow:var(--shadow); border:1px solid var(--line)
+}
+.theme button { width:100%; padding:9px 10px; border-radius:7px; gap:9px; font-size:14px }
+.theme button svg { width:17px; height:17px }
+.theme button svg:last-child { margin-left:auto; visibility:hidden }
+.theme button:hover,.theme button[aria-pressed=true] { background:var(--panel-2); color:var(--accent) }
+.theme button[aria-pressed=true] svg:last-child { visibility:visible }
+footer { border-top:1px solid var(--line); background:var(--bg) }
+footer .wrap { padding-block:32px; gap:20px; font-size:14px; color:var(--muted) }
+footer .brand { color:var(--text); font-size:18px }
+footer .brand img { width:30px; height:30px }
+footer nav { margin-left:auto; gap:24px }
+a[data-zoom] { cursor:zoom-in }
+body:has(.viewer[open]) { overflow:hidden }
+.viewer { background:none; color:white; padding:0; border:0; overflow:visible; max-width:96vw }
+.viewer::backdrop { background:rgba(4,11,23,.88); backdrop-filter:blur(7px) }
+.viewer div { max-width:96vw; max-height:82dvh; overflow:auto }
+.viewer img { display:block; max-width:100%; max-height:81dvh; margin:auto; cursor:zoom-in }
+.viewer img.full { max-width:none; max-height:none; cursor:zoom-out }
+.viewer button { position:absolute; right:0; bottom:calc(100% + 6px); display:grid; place-content:center; width:36px; height:36px; border-radius:50%; background:#26394c }
+@media(max-width:1100px) {
+  .bar { gap:26px }
+  .bar.wrap { width:94% }
+  .tools { gap:14px }
+  .tools .git { padding-right:14px }
+  .git span { display:none }
+  .brand { font-size:19px }
+}
+@media(max-width:940px) {
+  :root { --header-height:64px }
+  .bar { gap:10px }
+  .bar.wrap { width:90% }
+  .js .hamburger { display:flex }
+  #navigation {
+    display:none; position:absolute; top:100%; inset-inline:0; background:var(--panel);
+    box-shadow:var(--shadow); padding:10px 5%; border-block:1px solid var(--line)
+  }
+  #navigation.open { display:grid; gap:0 }
+  html:not(.js) .bar { height:auto; min-height:var(--header-height); flex-wrap:wrap }
+  html:not(.js) #navigation { display:flex; flex-wrap:wrap; order:1; position:static; width:100%; padding:0; box-shadow:none }
+  footer .wrap { flex-wrap:wrap; justify-content:center; gap:12px }
+  footer nav { margin:0; width:100%; flex-wrap:wrap; justify-content:center; gap:8px 16px }
+}
+@media(max-width:540px) {
+  .tools { gap:10px }
+  .brand { gap:6px; font-size:17px }
+  .brand img { width:32px; height:32px }
+  .tools .git { padding-right:0 }
+  .tools [data-language] svg,.git::after { display:none }
+  .theme summary,.hamburger { border:0; width:32px; background:transparent }
+  .bar:lang(en) .brand { font-size:15px; white-space:normal; width:124px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html { scroll-behavior:smooth }
+  body, .topbar, .theme summary, footer { transition:background-color .22s,color .22s }
+  .theme[open] summary svg { animation:turn .35s }
+  @keyframes turn { from { transform:rotate(-60deg) } }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}

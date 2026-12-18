@@ -1,0 +1,285 @@
+.guide-layout {
+  --guide-top: calc(var(--header-height) + 32px);
+  --guide-tint: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  width: min(1320px, 94%);
+  margin: 0 auto;
+  padding: 42px 0 80px;
+  display: grid;
+  grid-template-columns: minmax(190px, 17%) minmax(0, 1fr) minmax(168px, 15%);
+  align-items: start;
+  gap: clamp(32px, 4vw, 72px);
+  color: var(--text);
+}
+
+.guide-nav, .guide-progress {
+  position: sticky;
+  top: var(--guide-top);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.guide-nav {
+  max-height: calc(100dvh - var(--guide-top) - 16px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  overscroll-behavior: contain;
+  padding-right: 10px;
+}
+.guide-nav button { display: none }
+.guide-nav p {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 20px 0 6px 12px;
+}
+.guide-nav p:first-child { margin-top: 0 }
+.guide-nav a {
+  display: block;
+  padding: 6px 11px;
+  border-radius: 6px;
+  border-left: 2px solid transparent;
+}
+.guide-nav a:hover { background: var(--panel-2); color: var(--text) }
+.guide-nav [aria-current] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: var(--guide-tint);
+  font-weight: 600;
+}
+
+.guide-article {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.86;
+  overflow-wrap: anywhere;
+  counter-reset: chapter;
+}
+.guide-crumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.guide-crumb span { opacity: .6 }
+.guide-article h1 {
+  margin: 14px 0 24px;
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+.guide-intro {
+  border-left: 3px solid var(--accent);
+  padding: 14px 20px;
+  border-radius: 0 8px 8px 0;
+  font-size: .95em;
+  background-color: var(--guide-tint);
+}
+.guide-article :is(p, li) a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.guide-chapter, .guide-article h1 { scroll-margin-top: var(--guide-top) }
+.guide-chapter {
+  counter-increment: chapter;
+  margin-top: 36px;
+}
+.guide-chapter:not(:last-child) {
+  padding-bottom: 44px;
+  border-bottom: 1px solid var(--line);
+}
+.guide-chapter h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -.02em;
+  margin-bottom: 20px;
+}
+.guide-chapter h2::before {
+  content: counter(chapter, decimal-leading-zero);
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: var(--guide-tint);
+  font: 700 15px/1.45 var(--mono);
+}
+.guide-chapter > :is(p, ol, ul) { margin: 16px 0 0 }
+.guide-chapter :is(ol, ul) { padding-left: 1.5em }
+.guide-chapter li + li { margin-top: 12px }
+.guide-chapter li::marker { color: var(--accent); font-weight: 700 }
+.guide-article code { font: .88em/1.6 var(--mono) }
+.guide-article :not(pre) > code {
+  padding: .1em .32em;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.guide-chapter table {
+  width: 100%;
+  margin: 24px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  border-spacing: 0;
+  overflow: hidden;
+  line-height: 1.7;
+  font-size: .92em;
+}
+.guide-chapter :is(th, td) { padding: 12px 16px; vertical-align: top; text-align: left }
+.guide-chapter th { background: var(--panel-2) }
+.guide-chapter td { border-top: 1px solid var(--line) }
+.guide-chapter th:first-child { width: 28% }
+
+.guide-figures {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 16px;
+  margin: 24px 0;
+}
+.guide-figures a {
+  display: grid;
+  place-items: center;
+  grid-template-rows: 1fr auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: var(--panel);
+  background-image: radial-gradient(var(--line) .8px, transparent .8px);
+  background-size: 14px 14px;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.guide-figures img {
+  width: calc(100% - 32px);
+  object-fit: contain;
+  height: auto;
+  max-height: 390px;
+  margin: 16px 0;
+}
+.guide-figures a:not(:only-child) img { max-height: 230px }
+.guide-figures span {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--muted);
+}
+.guide-figures a:hover { border-color: var(--accent) }
+.guide-example {
+  overflow: hidden;
+  margin: 24px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.guide-example > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  background: var(--panel-2);
+  font-size: 13px;
+}
+.guide-example span { text-transform: uppercase; font-family: var(--mono); color: var(--muted) }
+.guide-example button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 6px;
+}
+.guide-example pre { overflow: auto; margin: 0; padding: 16px 20px; line-height: 1.45 }
+
+.guide-progress { border-left: 1px solid var(--line); padding-left: 20px }
+.guide-progress > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; font-size: 13px }
+.guide-progress > div span { font-family: var(--mono); color: var(--accent) }
+.guide-progress progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 12px 0 20px;
+  border: 0;
+  color: var(--accent);
+  background: var(--line);
+}
+.guide-progress progress::-webkit-progress-bar { background: var(--line) }
+.guide-progress progress::-webkit-progress-value { background: var(--accent) }
+.guide-progress progress::-moz-progress-bar { background: var(--accent) }
+.guide-progress p { font-size: 17px; font-weight: 650; color: var(--text) }
+.guide-pager { display: flex; flex-wrap: wrap; gap: 16px; margin: 26px 0 }
+.guide-pager a { color: var(--text); font-size: 14px; line-height: 1.5 }
+.guide-pager span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 3px }
+.guide-progress .guide-pager { flex-direction: column }
+.guide-article .guide-pager { justify-content: space-between; margin-bottom: 0 }
+.guide-layout :is(.guide-pager, .guide-progress, .guide-crumb, h2) a:hover,
+.guide-figures a:hover span { color: var(--accent) }
+@media (min-width: 1101px) {
+  .guide-layout:has(.guide-progress:not([hidden])) .guide-article .guide-pager { display: none }
+}
+@media (max-width: 1100px) {
+  .guide-layout { grid-template-columns: 190px minmax(0, 1fr) }
+  .guide-progress { display: none }
+}
+@media (max-width: 800px) {
+  .guide-layout {
+    --guide-top: calc(var(--header-height) + 72px);
+    width: min(90%, 680px);
+    display: block;
+    padding: 0 0 48px;
+  }
+  .guide-nav {
+    position: static;
+    padding: 0;
+    margin-bottom: 24px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    max-height: calc(90dvh - var(--header-height));
+    z-index: 3;
+  }
+  .js .guide-nav { position: sticky; top: var(--header-height) }
+  .js .guide-nav button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--text);
+    cursor: pointer;
+    border: 0;
+    padding: 14px 0;
+    background: none;
+    font-weight: 650;
+  }
+  .guide-nav button::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    margin: 0 4px 3px 0;
+    border-right: 2px solid var(--accent);
+    border-bottom: 2px solid var(--accent);
+    transform: rotate(45deg);
+  }
+  .guide-nav button[aria-expanded="true"]::after { transform: rotate(225deg) }
+  .js .guide-nav button[aria-expanded="false"] + div { display: none }
+  #guide-topics { padding: 12px 0 20px }
+  .guide-nav a { padding: 9px 12px }
+  .guide-article { font-size: 15px }
+  .guide-intro { padding: 12px 16px }
+  .guide-chapter :is(th,td) { padding: 10px }
+  .guide-chapter th:first-child { width: 31% }
+  .guide-article .guide-pager a { flex: 1 }
+  .guide-article .guide-pager a + a { text-align: right }
+}
+@media (max-width: 520px) {
+  .guide-figures { grid-auto-flow: row }
+  .guide-chapter h2 { gap: 9px }
+}
